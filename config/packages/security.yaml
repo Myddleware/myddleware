@@ -63,6 +63,8 @@ security:
         - { path: ^/install/, role: PUBLIC_ACCESS }
         - { path: ^/install_requirements, role: PUBLIC_ACCESS }
         - { path: ^/register$, role: PUBLIC_ACCESS }
+        # Incoming webhooks (authenticated by the token in the URL)
+        - { path: ^/webhook/, roles: PUBLIC_ACCESS }
         # --- API (JWT) ---
         - { path: ^/api/login, roles: PUBLIC_ACCESS }
         - { path: ^/api,       roles: IS_AUTHENTICATED_FULLY }
