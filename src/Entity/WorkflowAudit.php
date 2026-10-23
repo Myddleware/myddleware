@@ -52,12 +52,17 @@ class WorkflowAudit
         return $this;
     }
 
-    public function getData(): ?string
+    public function getData(): ?array
     {
+        // Data stored as a JSON string by the old versions of Myddleware
+        if (is_string($this->data)) {
+            return json_decode($this->data, true) ?? [];
+        }
+
         return $this->data;
     }
 
-    public function setData(string $data): self
+    public function setData(array $data): self
     {
         $this->data = $data;
 

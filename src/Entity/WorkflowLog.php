@@ -50,7 +50,7 @@ class WorkflowLog
 	
     #[ORM\ManyToOne(targetEntity: 'Document', inversedBy: 'triggerDocuments')]
     #[ORM\JoinColumn(name: 'trigger_document_id', referencedColumnName: 'id', nullable: false, columnDefinition: 'VARCHAR(36)')]
-    private Document $triggerDocument;
+    private ?Document $triggerDocument = null;
 
     #[ORM\ManyToOne(targetEntity: 'Document', inversedBy: 'generateDocuments')]
     #[ORM\JoinColumn(name: 'generate_document_id', referencedColumnName: 'id', nullable: true, columnDefinition: 'VARCHAR(36)')]

@@ -77,14 +77,14 @@ class DocumentData
         return $this;
     }
 
-    public function getData()
+    public function getData(): array
     {
-        // Rows migrated from the old "array" type are stored as JSON objects (decoded as array by Doctrine)
-        // whereas new rows are stored as a JSON string. Callers always expect a JSON string.
-        if (null !== $this->data && !is_string($this->data)) {
-            return json_encode($this->data);
+        // Data stored as a JSON string by the old versions of Myddleware
+        if (is_string($this->data)) {
+            return json_decode($this->data, true) ?? [];
         }
-        return $this->data;
+
+        return $this->data ?? [];
     }
 
     public function getDocId(): ?Document

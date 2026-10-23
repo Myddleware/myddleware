@@ -19,9 +19,9 @@ use Doctrine\Migrations\AbstractMigration;
  * (e.g. after an interrupted run, or on rows already written by 4.4).
  *
  * Target format of each column, matching what the 4.4 entities expect:
- *  - documentdata.data         JSON object        (DocumentData::getData() re-encodes it to a string)
+ *  - documentdata.data         JSON object        (DocumentData::getData(): array)
  *  - ruleaudit.data            JSON object        (RuleAudit::getData(): array)
- *  - workflow_audit.data       JSON string        (WorkflowAudit::getData(): ?string)
+ *  - workflow_audit.data       JSON string        (WorkflowAudit::getData(): ?array decodes it)
  *  - users.roles               JSON array         (User roles)
  *  - workflowaction.arguments  JSON object/array  (WorkflowAction::getArguments(): array)
  */
