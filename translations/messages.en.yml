@@ -882,7 +882,8 @@ solution:
         environment: Environment
         org_url: Organization URL
         organizationid: Organization ID (optional)
-    params: 
+        webhooksecret: Webhook secret token
+    params:
         dateref: Reference (data will be read from this parameter)
         limit: Limit (read limit for each call)
         active: Activation

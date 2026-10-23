@@ -64,6 +64,7 @@ use App\Solutions\zuora;
 use App\Solutions\dynamicsbusiness;
 use App\Solutions\dynamicscrm;
 use App\Solutions\iomad;
+use App\Solutions\zoom;
 use App\Service\DebugLogger;
 use Exception;
 
@@ -103,6 +104,7 @@ class SolutionManager
 							'dynamicsbusiness',
 							'dynamicscrm',
 							'iomad',
+							'zoom',
 							'eventbrite'
 						];
 
@@ -135,6 +137,7 @@ class SolutionManager
         dynamicsbusiness $dynamicsbusiness,
         dynamicscrm $dynamicscrm,
         iomad $iomad,
+        zoom $zoom,
         eventbrite $eventbrite
     ) {
 		$this->debugLogger = $debugLogger;
