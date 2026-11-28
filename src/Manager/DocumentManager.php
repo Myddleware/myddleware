@@ -2069,9 +2069,10 @@ class DocumentManager
             $this->message .= 'Error : '.$e->getMessage().' '.$e->getFile().' Line : ( '.$e->getLine().' )';
             $this->logger->error($this->id.' - '.$this->message);
             // Set the error to true. We can't set a specific value in the return because this function could return any value (even false depending the formula)
-			// We set the ref id returned in the message (id lenght is 23 characters)
-			if (str_contains($e->getMessage(), 'mdw_set_filter_status')) {
-				$this->filterDocRef = substr($e->getMessage(), -23);
+			// We set the ref id returned in the message (mdw_set_filter_status;<document id>).
+			// Read the id after the separator: its length depends on the id format (uniqid 23 chars, UUID 36 chars)
+			if (preg_match('/mdw_set_filter_status;([^\s;]+)/', $e->getMessage(), $matches)) {
+				$this->filterDocRef = $matches[1];
 			// Set the error to true. We can't set a specific value in the return because this function could return any value (even false depending the formula)
 			} else {
 				$this->transformError = true;
