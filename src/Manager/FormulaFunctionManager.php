@@ -470,7 +470,6 @@ class FormulaFunctionManager
 		    		WHERE conn_id = :connId";
 		    $stmt = $connection->prepare($sql);
 			$stmt->bindValue(":connId", $connectorId);
-		    $stmt->execute();	    
 			$resultConn = $stmt->executeQuery();
             $tab_params = $resultConn->fetchAllAssociative();
 			

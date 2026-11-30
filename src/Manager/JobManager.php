@@ -1065,7 +1065,11 @@ class JobManager
             $placeholders = implode(',', array_fill(0, count($itemIds), '?'));
             $sqlParams = sprintf($oneDeleteStatement, $placeholders);
             $stmt = $this->connection->prepare($sqlParams);
-            $stmt->execute($itemIds);
+            // DBAL 4: Statement::execute() is private, parameters have to be bound before executeStatement()
+            foreach (array_values($itemIds) as $index => $itemId) {
+                $stmt->bindValue($index + 1, $itemId);
+            }
+            $stmt->executeStatement();
         } catch (Exception $e) {
             $this->message .= 'Error  : '.$e->getMessage().' '.$e->getFile().' Line : ( '.$e->getLine().' )';
             $this->logger->error($this->message);
