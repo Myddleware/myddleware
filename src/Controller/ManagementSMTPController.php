@@ -239,7 +239,18 @@ class ManagementSMTPController extends AbstractController
                     'message' => $this->translator->trans('management_smtp.success')
                 ]);
             } else {
-                $host = $data['host'] ?? '';
+                $host = trim((string) ($data['host'] ?? ''));
+                if ('sendmail' === $transport && '' === $host) {
+                    $host = 'default';
+                }
+                // An empty or unknown transport would write "MAILER_DSN=://..." and break every
+                // request that instantiates the mailer ("The mailer DSN must contain a scheme.")
+                if (!in_array($transport, ['smtp', 'gmail', 'sendmail'], true) || '' === $host) {
+                    return $__debugReturn = $this->json([
+                        'success' => false,
+                        'error' => $this->translator->trans('management_smtp.error')
+                    ], 400);
+                }
                 $port = $data['port'] ?? '';
                 $user = $data['user'] ?? '';
                 $password = $data['password'] ?? '';
@@ -736,6 +747,11 @@ class ManagementSMTPController extends AbstractController
         try {
         $transport = $form->get('transport')->getData();
         if ($transport == 'sendinblue') {
+            return;
+        }
+        // Never write a DSN without a scheme or host: it would break the mailer for every request
+        if (!in_array($transport, ['smtp', 'gmail', 'sendmail'], true) || empty($form->get('host')->getData())) {
+            $this->addFlash('smtp.putMailerConfig.danger', $this->translator->trans('management_smtp.error'));
             return;
         }
 
