@@ -399,6 +399,10 @@ class RuleManager
             } else {
                 return $__debugReturn = false;
             }
+            // setRule() found no rule: unknown id, or the source/target connector is deleted or has no solution
+            if (empty($this->rule)) {
+                throw new \Exception('Rule '.$this->ruleId.' not found, or its source/target connector is deleted.');
+            }
 
             // Get params connection
             $sql = 'SELECT id, conn_id, name, value
