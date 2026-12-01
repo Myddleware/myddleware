@@ -375,7 +375,7 @@ class database extends solution
                         if (
                                 'read' == $param['call_type']
                             and !empty($param['ruleParams']['deletion'])
-                            and $param['ruleParams']['deletionField'] === $key
+                            and ($param['ruleParams']['deletionField'] ?? null) === $key
                             and !empty($value)
                         ) {
                             $row['myddleware_deletion'] = true;
