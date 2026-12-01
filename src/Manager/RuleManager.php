@@ -2492,22 +2492,11 @@ class RuleManager
         }
     }
 
-    // Permet de charger toutes les relations de la règle
+    // Relationships stored in the table rulerelationship are not used anymore (replaced by formulas like lookup).
+    // We keep them empty so they are ignored during the whole document process (read, type, history, transform, send).
     protected function setRuleRelationships()
     {
-        try {
-            $sqlFields = 'SELECT * 
-							FROM rulerelationship 
-							WHERE 
-									rule_id = :ruleId
-								AND rule_id IS NOT NULL';
-            $stmt = $this->connection->prepare($sqlFields);
-            $stmt->bindValue(':ruleId', $this->ruleId);
-            $result = $stmt->executeQuery();
-            $this->ruleRelationships = $result->fetchAllAssociative();
-        } catch (\Exception $e) {
-            $this->logger->error('Error : '.$e->getMessage().' '.$e->getFile().' Line : ( '.$e->getLine().' )');
-        }
+        $this->ruleRelationships = [];
     }
 
 	// Permet de charger toutes les relations de la règle

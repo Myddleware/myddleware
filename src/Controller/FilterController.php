@@ -1243,17 +1243,26 @@ class FilterController extends AbstractController
         // writes the header in the csv file
         fputcsv($fp, $header, $mySeparator);
 
-        // the results are serialized, so we need to unserialize them
+        // documentdata.data is a JSON column: new rows contain a JSON-encoded string,
+        // rows migrated from the old "array" type contain a JSON object (same logic as DocumentData::getData())
+        $decodeData = static function ($raw): string {
+            if (null === $raw || '' === $raw) {
+                return '';
+            }
+            $decoded = json_decode($raw, true);
+            if (JSON_ERROR_NONE !== json_last_error()) {
+                // Legacy PHP serialized value
+                $decoded = @unserialize($raw);
+                if (false === $decoded) {
+                    return (string) $raw;
+                }
+            }
+            return is_string($decoded) ? $decoded : json_encode($decoded, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        };
         foreach ($results as $key => $row) {
-            // Unserialize the PHP serialization
-            $sourceData = unserialize($row['source_data']);
-            $targetData = unserialize($row['target_data']); 
-            $historyData = unserialize($row['history_data']);
-
-            // Remove extra quotes and semicolon that were added during serialization
-            $results[$key]['source_data'] = trim($sourceData, '";');
-            $results[$key]['target_data'] = trim($targetData, '";');
-            $results[$key]['history_data'] = trim($historyData, '";');
+            $results[$key]['source_data'] = $decodeData($row['source_data']);
+            $results[$key]['target_data'] = $decodeData($row['target_data']);
+            $results[$key]['history_data'] = $decodeData($row['history_data']);
         }
 
         // Write data

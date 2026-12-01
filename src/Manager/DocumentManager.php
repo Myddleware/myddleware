@@ -2265,24 +2265,7 @@ class DocumentManager
                 foreach ($ruleFields as $ruleField) {
                     $fields[] = $ruleField['target_field_name'];
                 }
-
-                // Ajout des champs de relation s'il y en a
-                $rule = 'SELECT * FROM rulerelationship WHERE rule_id = :ruleId';
-                $stmt = $this->connection->prepare($rule);
-                $stmt->bindValue(':ruleId', $this->ruleId);
-                $result = $stmt->executeQuery();
-                $ruleRelationShips = $result->fetchAllAssociative();
-                if (!empty($ruleRelationShips)) {
-                    foreach ($ruleRelationShips as $ruleRelationShip) {
-                        // If it is a normal relationship we take the target field
-                        // but if it is a parent relationship we have to take the source field in the relation (wich corresponding to the target field)
-                        if (empty($ruleRelationShip['parent'])) {
-                            $fields[] = $ruleRelationShip['field_name_target'];
-                        } else {
-                            $fields[] = $ruleRelationShip['field_name_source'];
-                        }
-                    }
-                }
+                // Relationships (table rulerelationship) are not used anymore
             }
             // We don't need the field Myddleware_element_id as it is the id of the current record
             if (!empty($fields)) {
