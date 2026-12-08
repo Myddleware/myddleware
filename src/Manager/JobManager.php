@@ -496,9 +496,10 @@ class JobManager
                 $param[] = 'Y';
             }
             // Formatage des paramètres
+            // The parameters are escaped : ids can contain characters interpreted by the shell (e.g. Eventbrite attendee <event_id>|<id>)
             if (!empty($param)) {
                 foreach ($param as $valueParam) {
-                    $params .= $valueParam.' ';
+                    $params .= escapeshellarg((string) $valueParam).' ';
                 }
             }
             // Get the php executable
