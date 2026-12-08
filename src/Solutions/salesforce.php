@@ -55,6 +55,16 @@ class salesforce extends solution {
 	// Cache TTL for instance URL (24 hours in seconds)
 	private const INSTANCE_URL_CACHE_TTL = 86400;
 
+	// Cache TTL for the session token (30 minutes in seconds). Has to be lower than the session timeout set in Salesforce.
+	// If the session expires before, the 401 response triggers a new login (see call()).
+	private const SESSION_CACHE_TTL = 1800;
+
+	// HTTP code returned by Salesforce when the session is expired or invalid
+	private const INVALID_SESSION_CODE = 401;
+
+	// Cache used to store the encrypted session token between jobs
+	private $sessionCache;
+
 	// Listes des modules et des champs à exclure de Salesforce
 	protected array $exclude_module_list = array(
 										'default' => 
@@ -83,40 +93,16 @@ class salesforce extends solution {
 	protected bool $sendDeletion = true;
 
 	// Connexion à Salesforce - Instancie la classe salesforce et affecte access_token et instance_url
+	// The session token is cached (encrypted) to avoid a Salesforce login for each job or each read
     public function login($paramConnexion) {
-		parent::login($paramConnexion);	
+		parent::login($paramConnexion);
 		try {
-			if (
-					!empty($this->paramConnexion['sandbox'])
-				&&	$this->paramConnexion['sandbox'] == 1
-			) {
-				$token_url = 'https://test.salesforce.com/services/oauth2/token';
-			}
-			else {
-				$token_url = 'https://login.salesforce.com/services/oauth2/token';
-			}
-			
-		    $post_fields = array(
-		        'grant_type' => 'password',
-		        'client_id' => $this->paramConnexion['consumerkey'],
-		        'client_secret' => $this->paramConnexion['consumersecret'],
-		        'username' => $this->paramConnexion['login'],
-		        'password' => $this->paramConnexion['password'].$this->paramConnexion['token']
-		    );
-
- 			$token_request_data = $this->call($token_url, $post_fields);
-
-		    if (!isset($token_request_data['access_token'])||
-		        !isset($token_request_data['instance_url'])){
-				throw new \Exception("Missing expected data from ".print_r($token_request_data, true));
-		    } else {
-			    $this->access_token = $token_request_data['access_token'];
-			    $this->instance_url = $token_request_data['instance_url'];
+			// Reuse the session token obtained by a previous login if it is still in cache
+			if ($this->loadSessionFromCache()) {
 				$this->connexion_valide = true;
-
-				// Store the instance URL in cache for future use (e.g., generating direct links)
-				$this->storeInstanceUrlInCache($this->paramConnexion, $this->instance_url);
-		    }
+				return;
+			}
+			$this->authenticate();
 		}
 		catch (\Exception $e) {
             $error = $e->getMessage().' '.$e->getFile().' Line : ( '.$e->getLine().' )';
@@ -124,6 +110,67 @@ class salesforce extends solution {
 
             return ['error' => $error];
 		}
+	}
+
+	/**
+	 * Request a new access token to Salesforce and store it in cache
+	 *
+	 * @throws \Exception
+	 */
+	protected function authenticate(): void
+	{
+		$tokenRequest = $this->getTokenRequest();
+		$token_request_data = $this->call($tokenRequest['url'], $tokenRequest['fields']);
+
+		if (
+				!isset($token_request_data['access_token'])
+			||	!isset($token_request_data['instance_url'])
+		) {
+			// Only the keys are displayed to avoid writing a token in the logs
+			$keys = is_array($token_request_data) ? implode(', ', array_keys($token_request_data)) : gettype($token_request_data);
+			throw new \Exception('Missing expected data in the Salesforce token response. Keys received : '.$keys);
+		}
+		$this->access_token = $token_request_data['access_token'];
+		$this->instance_url = $token_request_data['instance_url'];
+		$this->connexion_valide = true;
+
+		// Store the instance URL in cache for future use (e.g., generating direct links)
+		$this->storeInstanceUrlInCache($this->paramConnexion, $this->instance_url);
+		// Store the session so the next jobs/reads don't need to login again
+		$this->storeSessionInCache();
+	}
+
+	/**
+	 * URL and parameters of the OAuth token request (grant type password)
+	 */
+	protected function getTokenRequest(): array
+	{
+		if (
+				!empty($this->paramConnexion['sandbox'])
+			&&	$this->paramConnexion['sandbox'] == 1
+		) {
+			$token_url = 'https://test.salesforce.com/services/oauth2/token';
+		}
+		else {
+			$token_url = 'https://login.salesforce.com/services/oauth2/token';
+		}
+
+		return array(
+			'url' => $token_url,
+			'fields' => array(
+				'grant_type' => 'password',
+				'client_id' => $this->paramConnexion['consumerkey'],
+				'client_secret' => $this->paramConnexion['consumersecret'],
+				'username' => $this->paramConnexion['login'],
+				'password' => $this->paramConnexion['password'].$this->paramConnexion['token']
+			)
+		);
+	}
+
+	// Authorization header sent with each API call
+	protected function getAuthorizationHeader(): string
+	{
+		return 'Authorization: OAuth '.$this->access_token;
 	}
 	
 	// Fonction qui renvoie les données de connexion
@@ -911,17 +958,45 @@ class salesforce extends solution {
      * @throws \Exception
      */
     protected function call($url, $parameters, $method = null){
+		try {
+			return $this->sendRequest($url, $parameters, $method);
+		} catch (\Exception $e) {
+			// The session (possibly coming from the cache) has expired or has been revoked :
+			// we get a new token and replay the call only once to avoid any login loop
+			if (
+					$e->getCode() === self::INVALID_SESSION_CODE
+				&&	!$this->isTokenRequest($parameters)
+			) {
+				$this->clearSessionCache();
+				$this->authenticate();
+				return $this->sendRequest($url, $parameters, $method);
+			}
+			throw $e;
+		}
+	}
+
+	// Check if the call is the OAuth token request (login)
+	protected function isTokenRequest($parameters): bool
+	{
+		return is_array($parameters) && isset($parameters['grant_type']);
+	}
+
+	/**
+	 * @throws \Exception
+	 */
+	protected function sendRequest($url, $parameters, $method = null){
+		$logPrefix = (new \ReflectionClass($this))->getShortName();
 		ob_start();
 		$ch = curl_init();
 		curl_setopt($ch, CURLOPT_URL, $url);
 		curl_setopt($ch, CURLOPT_RETURNTRANSFER, TRUE);
 		curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, FALSE); // important (testé en Local wamp) afin de ne pas vérifier le certificat SSL
 		if($parameters === false){ // Si l'appel ne possède pas de paramètres, on exécute un GET en curl
-			curl_setopt($ch, CURLOPT_HTTPHEADER, array('Authorization: OAuth '.$this->access_token));
+			curl_setopt($ch, CURLOPT_HTTPHEADER, array($this->getAuthorizationHeader()));
 		} else {
 			// No Authorization in case of login action
-			if(!isset($parameters['grant_type'])) {
-				curl_setopt($ch, CURLOPT_HTTPHEADER, array("Authorization: OAuth " . $this->access_token, "Content-type: application/json"));
+			if(!$this->isTokenRequest($parameters)) {
+				curl_setopt($ch, CURLOPT_HTTPHEADER, array($this->getAuthorizationHeader(), "Content-type: application/json"));
 			}
 			// PATCH or DELETE
 			if (!empty($method)) { 
@@ -934,9 +1009,10 @@ class salesforce extends solution {
 			curl_setopt($ch, CURLOPT_POSTFIELDS, $parameters);
 		}
 		
-		$this->logDebug('salesforce call request', ['url' => $url, 'method' => $method ?? 'POST']);
+		$this->logDebug($logPrefix.' call request', ['url' => $url, 'method' => $method ?? 'POST']);
 		$query_request_body = curl_exec($ch);
-		$this->logDebug('salesforce call response', ['response' => $query_request_body]);
+		// Tokens are masked so that they are never written in the logs
+		$this->logDebug($logPrefix.' call response', ['response' => $this->maskSensitiveData((string) $query_request_body)]);
 		// Si on est sur un update et que l'on a un retour 204 on renvoie true
 		if (!empty($method)) {		
 			if(curl_getinfo($ch, CURLINFO_HTTP_CODE) == '204') {
@@ -947,6 +1023,13 @@ class salesforce extends solution {
 		if(curl_error($ch)) throw new \Exception("Call failed: " . curl_error($ch));
 		
 	    $query_response_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+		// Session expired or invalid (INVALID_SESSION_ID) : specific code so that call() can login again
+		if (
+				$query_response_code == self::INVALID_SESSION_CODE
+			&&	!$this->isTokenRequest($parameters)
+		) {
+			throw new \Exception('Salesforce session expired or invalid : '.$query_request_body, self::INVALID_SESSION_CODE);
+		}
         if (($query_response_code<200)||($query_response_code>=300)||empty($query_request_body)){
              $query_request_data = json_decode($query_request_body, true);	
 			if(
@@ -1241,6 +1324,116 @@ class salesforce extends solution {
 
 		// Save the item to cache
 		$this->cache->save($cacheItem);
+	}
+
+	/**
+	 * Mask the tokens in a Salesforce response before writing it in the logs
+	 */
+	protected function maskSensitiveData(string $body): string
+	{
+		return preg_replace(
+			'/("(?:access_token|refresh_token|id_token|signature)"\s*:\s*")[^"]*(")/i',
+			'$1***$2',
+			$body
+		);
+	}
+
+	/**
+	 * Cache used for the session token, stored in the Symfony cache directory of Myddleware
+	 */
+	private function getSessionCache(): FilesystemAdapter
+	{
+		if ($this->sessionCache === null) {
+			$this->sessionCache = new FilesystemAdapter(
+				'salesforce_session',
+				self::SESSION_CACHE_TTL,
+				$this->parameterBagInterface->get('kernel.cache_dir').'/myddleware/solutions/salesforce'
+			);
+		}
+		return $this->sessionCache;
+	}
+
+	/**
+	 * Encrypter based on the Myddleware secret (same as the one used for the connector parameters)
+	 */
+	private function getEncrypter(): \Illuminate\Encryption\Encrypter
+	{
+		return new \Illuminate\Encryption\Encrypter(substr($this->parameterBagInterface->get('secret'), -16));
+	}
+
+	/**
+	 * Build the cache key of the session token.
+	 * All the login parameters are used, so a change of password, user or secret automatically invalidates the cached session.
+	 * The key is a HMAC using the Myddleware secret : it doesn't contain any login data and can't be used to guess them.
+	 */
+	private function buildSessionCacheKey(): string
+	{
+		$loginParameters = array('class' => static::class);
+		foreach ($this->getFieldsLogin() as $field) {
+			$loginParameters[$field['name']] = $this->paramConnexion[$field['name']] ?? null;
+		}
+		return 'session_'.hash_hmac('sha256', json_encode($loginParameters), $this->parameterBagInterface->get('secret'));
+	}
+
+	/**
+	 * Load the session token from the cache. Return false if there is no valid session in cache.
+	 */
+	private function loadSessionFromCache(): bool
+	{
+		try {
+			$cacheItem = $this->getSessionCache()->getItem($this->buildSessionCacheKey());
+			if (!$cacheItem->isHit()) {
+				return false;
+			}
+			$session = json_decode($this->getEncrypter()->decryptString($cacheItem->get()), true);
+			if (
+					empty($session['access_token'])
+				||	empty($session['instance_url'])
+			) {
+				$this->clearSessionCache();
+				return false;
+			}
+			$this->access_token = $session['access_token'];
+			$this->instance_url = $session['instance_url'];
+			return true;
+		} catch (\Throwable $e) {
+			// Cache unreadable or decryption failed (e.g. secret changed) : a real login will be done
+			$this->logger->warning('Salesforce : failed to read the session from cache. '.$e->getMessage());
+			$this->clearSessionCache();
+			return false;
+		}
+	}
+
+	/**
+	 * Store the current session token in the cache, encrypted with the Myddleware secret
+	 */
+	private function storeSessionInCache(): void
+	{
+		try {
+			$cache = $this->getSessionCache();
+			$cacheItem = $cache->getItem($this->buildSessionCacheKey());
+			$cacheItem->set($this->getEncrypter()->encryptString(json_encode(array(
+				'access_token' => $this->access_token,
+				'instance_url' => $this->instance_url,
+			))));
+			$cacheItem->expiresAfter(self::SESSION_CACHE_TTL);
+			$cache->save($cacheItem);
+		} catch (\Throwable $e) {
+			// Not blocking : the session just won't be reused by the next job
+			$this->logger->warning('Salesforce : failed to store the session in cache. '.$e->getMessage());
+		}
+	}
+
+	/**
+	 * Remove the session token from the cache (expired or revoked session)
+	 */
+	private function clearSessionCache(): void
+	{
+		try {
+			$this->getSessionCache()->deleteItem($this->buildSessionCacheKey());
+		} catch (\Throwable $e) {
+			$this->logger->warning('Salesforce : failed to remove the session from cache. '.$e->getMessage());
+		}
 	}
 
 }

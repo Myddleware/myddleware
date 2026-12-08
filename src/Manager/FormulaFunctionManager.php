@@ -33,6 +33,10 @@ class FormulaFunctionManager
     protected array $names = ['changeTimeZone', 'changeFormatDate', 'changeValue', 'changeMultiValue', 'getValueFromArray','lookup','getRecord','getRecords'];
     protected string $path = "App\Manager\FormulaFunctionManager::";
     private DebugLogger $debugLogger;
+    // Connected solutions used by getRecord/getRecords, indexed by connector id
+    private static array $connectedSolutions = [];
+    // Duration (seconds) during which a connection is reused before a new login is done
+    private const CONNECTION_REUSE_TTL = 600;
 
     public function __construct(DebugLogger $debugLogger)
     {
@@ -450,8 +454,19 @@ class FormulaFunctionManager
 	}
 	
 	// Connect to the source or target application
+	// The connection is kept for each connector, so getRecord/getRecords don't login for each document
 	private static function connectionSolution($entityManager, $connection, $solutionManager, $connectorId) {
 		try {
+			// Reuse the connection if it has been opened recently for this connector
+			if (
+					!empty(self::$connectedSolutions[$connectorId])
+				and !empty(self::$connectedSolutions[$connectorId]['solution']->connexion_valide)
+				and (time() - self::$connectedSolutions[$connectorId]['time']) < self::CONNECTION_REUSE_TTL
+			) {
+				return array('connexion_valide' => true, 'solution' => self::$connectedSolutions[$connectorId]['solution']);
+			}
+			unset(self::$connectedSolutions[$connectorId]);
+
 			// Get the name of the application			
 		    $sql = "SELECT solution.name  
 		    		FROM connector
@@ -486,7 +501,11 @@ class FormulaFunctionManager
             $solution->setApi(0);			
             $loginResult = $solution->login($params);		
             $c = (($solution->connexion_valide) ? true : false);
-			return array('connexion_valide' => $c, 'solution' => $solution);	 
+			// Keep the connection to reuse it for the next getRecord/getRecords
+			if ($c) {
+				self::$connectedSolutions[$connectorId] = array('solution' => $solution, 'time' => time());
+			}
+			return array('connexion_valide' => $c, 'solution' => $solution);
 		} catch (\Exception $e) {
 			throw new \Exception('Error : '.$e->getMessage().' '.$e->getFile().' Line : ( '.$e->getLine().' )');
 		}	
