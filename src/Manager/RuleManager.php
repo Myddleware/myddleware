@@ -71,6 +71,10 @@ class RuleManager
     protected $ruleFilters;
     protected $solutionSource;
     protected $solutionTarget;
+    // Connector id and login time of the connected source/target solutions, used to reuse the connection
+    protected array $connectedSolutions = [];
+    // Duration (seconds) during which a connection is reused before a new login is done
+    protected const CONNECTION_REUSE_TTL = 600;
     protected $jobId;
     protected $manual;
     protected $key;
@@ -404,6 +408,19 @@ class RuleManager
                 throw new \Exception('Rule '.$this->ruleId.' not found, or its source/target connector is deleted.');
             }
 
+            // Reuse the current connection if the solution is already connected with the same connector
+            // to avoid a login for each document (e.g. readrecord with thousands of ids)
+            $currentSolution = ('source' == $type ? $this->solutionSource : $this->solutionTarget);
+            if (
+                    !empty($currentSolution->connexion_valide)
+                and !empty($this->connectedSolutions[$type])
+                and $this->connectedSolutions[$type]['connId'] == $connId
+                and (time() - $this->connectedSolutions[$type]['time']) < static::CONNECTION_REUSE_TTL
+            ) {
+                return $__debugReturn = true;
+            }
+            unset($this->connectedSolutions[$type]);
+
             // Get params connection
             $sql = 'SELECT id, conn_id, name, value
 		    		FROM connectorparam 
@@ -434,6 +451,10 @@ class RuleManager
             }
             if (!empty($loginResult['error'])) {
                 throw new \Exception($loginResult['error']);
+            }
+            // Keep the connection to reuse it for the next calls
+            if ($c) {
+                $this->connectedSolutions[$type] = ['connId' => $connId, 'time' => time()];
             }
 
             return $__debugReturn = $c;
