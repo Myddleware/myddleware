@@ -116,6 +116,7 @@ class FormulaFunctionManager
         if (!empty($acceptNull)) {
             return '';
         }
+		throw new \Exception('Value '.$var.' not found in the array '.print_r($arrayKeyToValue,1).'. ');
     }
 	
     public static function changeMultiValue($var, $arrayKeyToValue, $delimiter)
@@ -203,7 +204,7 @@ class FormulaFunctionManager
 									target_id record_id,
 									GROUP_CONCAT(DISTINCT document.id ORDER BY document.source_date_modified DESC) document_id,
 									GROUP_CONCAT(DISTINCT document.type) types,
-									MAX(document.date_modified) date_modified
+									MAX(document.date_created) date_created
 								FROM document 
 								WHERE  
 										document.rule_id = :ruleRelateId
@@ -216,7 +217,7 @@ class FormulaFunctionManager
 									)
 								GROUP BY target_id
 								HAVING types NOT LIKE '%D%'
-								ORDER BY date_modified DESC
+								ORDER BY date_created DESC
 								LIMIT 1";
 			$direction = 1;
 		} elseif (
@@ -245,7 +246,7 @@ class FormulaFunctionManager
 								source_id record_id,
 								GROUP_CONCAT(DISTINCT document.id ORDER BY document.source_date_modified DESC) document_id,
 								GROUP_CONCAT(DISTINCT document.type) types,
-								MAX(document.date_modified) date_modified
+								MAX(document.date_created) date_created
 							FROM document
 							WHERE  
 									document.rule_id = :ruleRelateId
@@ -258,7 +259,7 @@ class FormulaFunctionManager
 								)
 							GROUP BY source_id
 							HAVING types NOT LIKE '%D%'
-							ORDER BY date_modified DESC
+							ORDER BY date_created DESC
 							LIMIT 1";
 			$direction = -1;
 		} else {
@@ -378,9 +379,11 @@ class FormulaFunctionManager
 			$read['fields'] = array_unique(array_merge($read['fields'], $searchFields));
 			$read['call_type'] = 'getRecord';
 			$read['ruleParams']['mode'] = '0';
-			$read['ruleParams']['fieldId'] = $searchField[0];
+			$read['ruleParams']['fieldId'] = $searchFields[0];
+			// Required field but not used because query is used
+			$read['date_ref'] = '1970-01-01 00:00:00';
 			// Not used because query is used but required for some solutions 
-			$read['ruleParams']['fieldDateRef'] = $searchField[0]; 
+			$read['ruleParams']['fieldDateRef'] = $searchFields[0];
 			// Read data from the solution
 			$data = $connectionSolution['solution']->readData($read);
 			if (empty($data['values'])) {
@@ -424,9 +427,11 @@ class FormulaFunctionManager
 			$read['fields'] = array_unique(array_merge($read['fields'], $searchFields));
 			$read['call_type'] = 'getRecords';
 			$read['ruleParams']['mode'] = '0';
-			$read['ruleParams']['fieldId'] = $searchField[0];
+			$read['ruleParams']['fieldId'] = $searchFields[0];
+			// Required field but not used because query is used
+			$read['date_ref'] = '1970-01-01 00:00:00';
 			// Not used because query is used but required for some solutions 
-			$read['ruleParams']['fieldDateRef'] = $searchField[0]; 
+			$read['ruleParams']['fieldDateRef'] = $searchFields[0];
 			// Read data from the solution
 			$data = $connectionSolution['solution']->readData($read);
 			if (empty($data['values'])) {
@@ -465,7 +470,6 @@ class FormulaFunctionManager
 		    		WHERE conn_id = :connId";
 		    $stmt = $connection->prepare($sql);
 			$stmt->bindValue(":connId", $connectorId);
-		    $stmt->execute();	    
 			$resultConn = $stmt->executeQuery();
             $tab_params = $resultConn->fetchAllAssociative();
 			

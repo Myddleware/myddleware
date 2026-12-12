@@ -262,11 +262,50 @@ class UpgradeManager
         $temporaryCacheDir = $this->projectDir.'/var/cache/upgrade';
         $processEnv = ['APP_CACHE_DIR' => $temporaryCacheDir];
         try {
-            // Doctrine migrations first: they convert the data that the schema update can't handle on its own
-            // (e.g. upgrade to 4.4: serialized PHP "array" columns converted to JSON)
-            if (!empty(glob($this->projectDir.'/migrations/Version*.php'))) {
-                $this->runConsoleCommand(['doctrine:migrations:migrate', '--allow-no-migration'], $processEnv);
-            }
+        $application = new Application($this->kernel);
+        $application->setAutoExit(false);
+
+        // Run the Doctrine migrations first: they convert the data that the schema update
+        // could not handle on its own (e.g. serialized PHP "array" columns converted to JSON in 4.4)
+        $argumentsMigrations = [
+            'command' => 'doctrine:migrations:migrate',
+            '--allow-no-migration' => true,
+            '--env' => $this->env,
+        ];
+        $input = new ArrayInput($argumentsMigrations);
+        $input->setInteractive(false);
+        $output = new BufferedOutput();
+        $returnCode = $application->run($input, $output);
+
+        $content = $output->fetch();
+        if (!empty($content)) {
+            echo $content.chr(10);
+            $this->logger->info($content);
+            $this->message .= $content.chr(10);
+        }
+        // Stop here: the schema update would fail (or lose data) on a database that was not migrated
+        if (0 !== $returnCode) {
+            throw new Exception('Doctrine migrations failed, the database schema has not been updated. '.trim($content));
+        }
+
+        // Update schema
+        $arguments = [
+            'command' => 'doctrine:schema:update',
+            '--force' => true,
+            '--complete' => true,
+            '--env' => $this->env,
+        ];
+
+        $input = new ArrayInput($arguments);
+        $output = new BufferedOutput();
+        $application->run($input, $output);
+
+        $content = $output->fetch();
+        if (!empty($content)) {
+            echo $content.chr(10);
+            $this->logger->info($content);
+            $this->message .= $content.chr(10);
+        }
 
             // Update schema
             $this->runConsoleCommand(['doctrine:schema:update', '--force', '--complete'], $processEnv);
