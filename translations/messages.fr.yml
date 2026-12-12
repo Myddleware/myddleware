@@ -881,6 +881,7 @@ solution:
         client_secret: Client Secret
         environment: Environment
         org_url: Url de l’organisation
+        organizationid: "ID de l'organisation (optionnel)"
     params:
         user_custom_fields: User - champs personalisés (shortname séparés par des virgules)
         course_custom_fields: Course - champs personalisés (shortname séparés par des virgules)

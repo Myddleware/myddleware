@@ -102,7 +102,8 @@ class SolutionManager
 							'acton',
 							'dynamicsbusiness',
 							'dynamicscrm',
-							'iomad'
+							'iomad',
+							'eventbrite'
 						];
 
     public function __construct(
@@ -133,7 +134,8 @@ class SolutionManager
         acton $acton,
         dynamicsbusiness $dynamicsbusiness,
         dynamicscrm $dynamicscrm,
-        iomad $iomad
+        iomad $iomad,
+        eventbrite $eventbrite
     ) {
 		$this->debugLogger = $debugLogger;
 		// Load the solution classes

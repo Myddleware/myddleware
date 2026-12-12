@@ -71,6 +71,10 @@ class RuleManager
     protected $ruleFilters;
     protected $solutionSource;
     protected $solutionTarget;
+    // Connector id and login time of the connected source/target solutions, used to reuse the connection
+    protected array $connectedSolutions = [];
+    // Duration (seconds) during which a connection is reused before a new login is done
+    protected const CONNECTION_REUSE_TTL = 600;
     protected $jobId;
     protected $manual;
     protected $key;
@@ -404,6 +408,19 @@ class RuleManager
                 throw new \Exception('Rule '.$this->ruleId.' not found, or its source/target connector is deleted.');
             }
 
+            // Reuse the current connection if the solution is already connected with the same connector
+            // to avoid a login for each document (e.g. readrecord with thousands of ids)
+            $currentSolution = ('source' == $type ? $this->solutionSource : $this->solutionTarget);
+            if (
+                    !empty($currentSolution->connexion_valide)
+                and !empty($this->connectedSolutions[$type])
+                and $this->connectedSolutions[$type]['connId'] == $connId
+                and (time() - $this->connectedSolutions[$type]['time']) < static::CONNECTION_REUSE_TTL
+            ) {
+                return $__debugReturn = true;
+            }
+            unset($this->connectedSolutions[$type]);
+
             // Get params connection
             $sql = 'SELECT id, conn_id, name, value
 		    		FROM connectorparam 
@@ -434,6 +451,10 @@ class RuleManager
             }
             if (!empty($loginResult['error'])) {
                 throw new \Exception($loginResult['error']);
+            }
+            // Keep the connection to reuse it for the next calls
+            if ($c) {
+                $this->connectedSolutions[$type] = ['connId' => $connId, 'time' => time()];
             }
 
             return $__debugReturn = $c;
@@ -1476,20 +1497,21 @@ class RuleManager
             } catch (IOException $e) {
                 throw new \Exception($this->tools->getTranslation(['messages', 'rule', 'failed_create_directory']));
             }
+            // The arguments are escaped : ids can contain characters interpreted by the shell (e.g. Eventbrite attendee <event_id>|<id>)
             if ($documentId !== null) {
-                exec($php.' '.__DIR__.'/../../bin/console myddleware:readrecord '.$ruleId.' id '.$documentId.' --env='.$this->env.' > '.$fileTmp.' &', $output);
+                exec($php.' '.__DIR__.'/../../bin/console myddleware:readrecord '.escapeshellarg($ruleId).' id '.escapeshellarg($documentId).' --env='.$this->env.' > '.$fileTmp.' &', $output);
             }
             //if user clicked on cancel all transfers of a rule
             elseif ('cancelDocumentJob' === $event) {
-                exec($php.' '.__DIR__.'/../../bin/console myddleware:massaction cancel rule '.$ruleId.' --env='.$this->env.' > '.$fileTmp.' &', $output);
+                exec($php.' '.__DIR__.'/../../bin/console myddleware:massaction cancel rule '.escapeshellarg($ruleId).' --env='.$this->env.' > '.$fileTmp.' &', $output);
             //if user clicked on delete all transfers from a rule
             } elseif ('deleteDocumentJob' === $event) {
-                exec($php.' '.__DIR__.'/../../bin/console myddleware:massaction remove rule '.$ruleId.' Y --env='.$this->env.' > '.$fileTmp.' &', $output);
+                exec($php.' '.__DIR__.'/../../bin/console myddleware:massaction remove rule '.escapeshellarg($ruleId).' Y --env='.$this->env.' > '.$fileTmp.' &', $output);
             } elseif ('ALL' == $ruleId) {
                 // We don't set the parameter force to 1 when we synchronize all rules
-                exec($php.' '.__DIR__.'/../../bin/console myddleware:synchro '.$ruleId.' --env='.$this->env.' > '.$fileTmp.' &', $output);
+                exec($php.' '.__DIR__.'/../../bin/console myddleware:synchro '.escapeshellarg($ruleId).' --env='.$this->env.' > '.$fileTmp.' &', $output);
             } else {
-                exec($php.' '.__DIR__.'/../../bin/console myddleware:synchro '.$ruleId.' --env='.$this->env.' > '.$fileTmp.' &', $output);
+                exec($php.' '.__DIR__.'/../../bin/console myddleware:synchro '.escapeshellarg($ruleId).' --env='.$this->env.' > '.$fileTmp.' &', $output);
             }
             $cpt = 0;
             // Boucle tant que le fichier n'existe pas
