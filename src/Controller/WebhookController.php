@@ -103,16 +103,17 @@ class WebhookController extends AbstractController
 
                 $paramConnexion = $this->getConnectorParams($connector);
 
-                // Url validation requested by the application
-                $challengeResponse = $solution->webhookChallenge($request, $paramConnexion);
-                if (null !== $challengeResponse) {
-                    return $__debugReturn = $challengeResponse;
-                }
-
+                // Check the signature first, including for the url validation, so only the application can call the endpoint
                 if (!$solution->webhookValidate($request, $paramConnexion)) {
                     $this->logger->warning('Webhook rejected for the connector '.$connectorId.' : invalid signature.');
 
                     return $__debugReturn = $this->json(['error' => 'Invalid signature.'], Response::HTTP_UNAUTHORIZED);
+                }
+
+                // Url validation requested by the application
+                $challengeResponse = $solution->webhookChallenge($request, $paramConnexion);
+                if (null !== $challengeResponse) {
+                    return $__debugReturn = $challengeResponse;
                 }
 
                 // Save the events
