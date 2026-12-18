@@ -9,6 +9,7 @@ RUN apt-get update && apt-get upgrade -y && \
     echo "memory_limit=-1" >> /usr/local/etc/php/conf.d/memory_limit.ini && \
     echo "display_errors=0" >> /usr/local/etc/php/conf.d/errors.ini && \
     sed -e 's!DocumentRoot /var/www/html!DocumentRoot /var/www/html/public!' -ri /etc/apache2/sites-available/000-default.conf && \
+    a2enmod rewrite && \
     apt-get clean && rm -rf /tmp/* /var/tmp/* /var/lib/apt/lists/*
 
 RUN curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/bin/ --filename=composer
