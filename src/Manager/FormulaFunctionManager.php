@@ -30,7 +30,7 @@ use App\Service\DebugLogger;
 
 class FormulaFunctionManager
 {
-    protected array $names = ['changeTimeZone', 'changeFormatDate', 'changeValue', 'changeMultiValue', 'getValueFromArray','lookup','getRecord','getRecords'];
+    protected array $names = ['changeTimeZone', 'changeFormatDate', 'changeValue', 'changeMultiValue', 'getValueFromArray','lookup','getRecord','getRecords','generateError'];
     protected string $path = "App\Manager\FormulaFunctionManager::";
     private DebugLogger $debugLogger;
     // Connected solutions used by getRecord/getRecords, indexed by connector id
@@ -121,6 +121,11 @@ class FormulaFunctionManager
             return '';
         }
 		throw new \Exception('Value '.$var.' not found in the array '.print_r($arrayKeyToValue,1).'. ');
+    }
+	
+    public static function generateError($message)
+    {
+		throw new \Exception($message);
     }
 	
     public static function changeMultiValue($var, $arrayKeyToValue, $delimiter)
