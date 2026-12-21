@@ -39,7 +39,7 @@ class salesforce extends solution {
 	protected array $FieldsDuplicate = array(
 										'Contact' => array('Email','LastName'),
 										'Lead' => array('Email','LastName'),
-										'Account' => array('Email', 'Name'),
+										'Account' => array('Email', 'Name', 'RecordTypeId'),
 										'default' => array('Name')
 									  );
 
