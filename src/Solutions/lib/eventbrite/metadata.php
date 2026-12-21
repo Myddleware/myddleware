@@ -150,6 +150,13 @@ $moduleFields = [
         'cell_phone' => ['label' => 'Cell phone', 'path' => 'profile.cell_phone'],
         'company' => ['label' => 'Company', 'path' => 'profile.company'],
         'job_title' => ['label' => 'Job title', 'path' => 'profile.job_title'],
+        // Billing address (filled only if the billing address is collected in the order form of the event)
+        'bill_address_1' => ['label' => 'Billing address line 1', 'path' => 'profile.addresses.bill.address_1'],
+        'bill_address_2' => ['label' => 'Billing address line 2', 'path' => 'profile.addresses.bill.address_2'],
+        'bill_city' => ['label' => 'Billing city', 'path' => 'profile.addresses.bill.city'],
+        'bill_region' => ['label' => 'Billing region', 'path' => 'profile.addresses.bill.region'],
+        'bill_postal_code' => ['label' => 'Billing postal code', 'path' => 'profile.addresses.bill.postal_code'],
+        'bill_country' => ['label' => 'Billing country (ISO 3166 code)', 'path' => 'profile.addresses.bill.country'],
         'barcode_status' => ['label' => 'Barcode status (unused, used, refunded)', 'path' => 'barcodes.0.status'],
         'gross' => ['label' => 'Total cost', 'path' => 'costs.gross.major_value'],
         'currency' => ['label' => 'Currency', 'path' => 'costs.gross.currency'],
