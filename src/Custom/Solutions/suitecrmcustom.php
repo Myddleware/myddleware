@@ -318,29 +318,6 @@ class suitecrmcustom extends suitecrm
 
 		$read = parent::read($param);
 
-		// Add a field to filter by mentor OR mentor accueil
-		if (
-					$param['module']=='Contacts'
-				AND $param['call_type'] == 'read'
-		) {
-			foreach ($read as $key => $record) {
-				// Record filtered by default
-				$read[$key]['myd_filter_mentor'] = 'Non';
-				if (
-						!empty($record['souhaite_faire_de_ai_c'])
-					AND	!empty($record['mentor_acceuil_c'])
-					AND	!empty($record['volontaire_pour_afev_c'])
-					AND(
-							$record['souhaite_faire_de_ai_c'] == 'Oui'
-						 OR $record['mentor_acceuil_c'] == 'Oui'
-						 OR $record['volontaire_pour_afev_c'] == 'Oui'
-					)
-				) {
-					$read[$key]['myd_filter_mentor'] = 'Oui';
-				}			
-			}
-		}
-
 		// Set the new filter to 1 if the interlocuteur is engage OR if the bilan type is SuivirattrapageREEC
 		if (
 				$param['module'] == 'CRMC_suivi'
