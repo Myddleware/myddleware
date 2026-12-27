@@ -41,51 +41,74 @@
 </div>
 
 <input type="text" id="field-filter" class="form-control m-3 search-formula" placeholder="Search...">
-<div class="d-flex mapping-container flex-wrap p-5">
-	{% if fields %}
-		{% for c, f in fields|sort((a, b) => a.getTarget <=> b.getTarget) %}
-			<div class="card mapping-card text-center" data-target="{{ f.getTarget|lower }}" data-source="{{ f.getSource|lower }}">
-				<div class="card-body mapping-card-body">
-					<h4 class="card-title mapping-card-title">{{ f.getTarget }}</h4>
-					<p class="card-text mapping-card-text"></p>
-					<p class="mapped-fields card-text mapping-card-text">{{ f.getSource }}</p>
-					{% if f.getFormula %}
-                        <p class="mapped-formula card-text mapping-card-text">
-                            {{ 'view_rule.mapping.formula'|trans }} :
-                            <span class="formula-preview">
-                                {{ f.getFormula|slice(0, 10) }}{% if f.getFormula|length > 10 %}...{% endif %}
-                            </span>
-                            {% if f.getFormula|length > 10 %}
-                                <span class="formula-full d-none">{{ f.getFormula }}</span>
-                                <button type="button" class="btn btn-sm btn-link toggle-formula" onclick="toggleFormula(this)"><i class="fa fa-plus" aria-hidden="true"></i></button>
-                            {% endif %}
-                        </p>
-                    {% else %}
-                        <p class="mapped-formula card-text mapping-card-text">{{ 'view_rule.mapping.formula_empty'|trans }}</p>
-                    {% endif %}
-				<button type="button" class="btn btn-sm btn-icon tooltip-icon comment-button" onclick="toggleCommentBox(this)" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'view_rule.mapping.comment_title'| trans }}">
-					<i class="fa fa-info-circle" aria-hidden="true"></i>
-				</button>
-				<div class="comment-box">
-					<i class="fa fa-times close-icon" aria-hidden="true" onclick="closeCommentBox(this)"></i>
-					<p class="comment-text m-2">{{ 'view_rule.mapping.comment'| trans }}</p>
-					<form method="post" action="{{ path('rulefield_update_comment', {'id': f.getId()}) }}">
-						<textarea class="form-control comment-textarea" name="comment" rows="3">{{ f.getComment is not empty ? f.getComment : '' }}</textarea>
-						<button type="submit" class="btn btn-primary m-2">{{ 'view_rule.mapping.add_comment'|trans }}</button>
-					</form>
-				</div>
-				{% if f.getComment is not empty %}
-					<div class="comment-outside">{{ f.getComment }}</div>
-				{% endif %}
-			</div>
-		</div>
-	{% endfor %}
-	<div class="clr"></div>
-
-
-{% else %}
-	<div>{{'help.view_rule.mapping.empty'|trans}}</div>
-{% endif %}
+<div class="rule-mapping-view px-4 pb-4">
+	{% if fields|length > 0 %}
+		<table class="table table-sm" id="rule-mapping-view-table">
+			<thead>
+				<tr>
+					<th class="col-view-target">
+						{{ 'view_rule.title.target'|trans }}
+						<div class="small-header-field">{{ rule.getModuleTarget }}</div>
+					</th>
+					<th class="col-view-source">
+						{{ 'view_rule.title.source'|trans }}
+						<div class="small-header-field">{{ rule.getModuleSource }}</div>
+					</th>
+					<th class="col-view-formula">{{ 'view_rule.mapping.formula'|trans }}</th>
+					<th class="col-view-comment">{{ 'view_rule.mapping.comment'|trans }}</th>
+				</tr>
+			</thead>
+			<tbody>
+				{% for f in fields|sort((a, b) => a.getTarget <=> b.getTarget) %}
+					{% set formula = f.getFormula|default('') %}
+					{# Lookups always get the full version: mappingRule.js replaces the rule id by a link in it #}
+					{% set expandable = formula|length > 40 or 'lookup' in formula %}
+					<tr class="mapping-row" data-target="{{ f.getTarget|lower }}" data-source="{{ f.getSource|lower }}">
+						<td class="mapping-view-target">{{ f.getTarget }}</td>
+						<td>
+							<div class="mapping-view-sources">
+								{# my_value means that there is no source field, only a formula #}
+								{% for source in f.getSource|split(';')|filter(s => s != '' and s != 'my_value') %}
+									<span class="mapping-view-badge rounded-pill px-2">{{ source }}</span>
+								{% endfor %}
+							</div>
+						</td>
+						<td>
+							<div class="d-flex align-items-start">
+								{% if formula is not empty %}
+									<div class="formula-slot formula-preview">{{ formula }}</div>
+									{% if expandable %}
+										<div class="formula-slot formula-full d-none">{{ formula }}</div>
+										<button type="button" class="btn btn-sm btn-link toggle-formula" onclick="toggleFormula(this)"><i class="fa fa-plus" aria-hidden="true"></i></button>
+									{% endif %}
+								{% else %}
+									<div class="formula-slot is-empty">{{ 'view_rule.mapping.formula_empty'|trans }}</div>
+								{% endif %}
+							</div>
+						</td>
+						<td class="mapping-view-comment">
+							<button type="button" class="btn btn-sm btn-icon tooltip-icon comment-button" onclick="toggleCommentBox(this)" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'view_rule.mapping.comment_title'|trans }}">
+								<i class="fa fa-info-circle" aria-hidden="true"></i>
+							</button>
+							<div class="comment-box">
+								<i class="fa fa-times close-icon" aria-hidden="true" onclick="closeCommentBox(this)"></i>
+								<p class="comment-text m-2">{{ 'view_rule.mapping.comment'|trans }}</p>
+								<form method="post" action="{{ path('rulefield_update_comment', {'id': f.getId()}) }}">
+									<textarea class="form-control comment-textarea" name="comment" rows="3">{{ f.getComment|default('') }}</textarea>
+									<button type="submit" class="btn btn-primary m-2">{{ 'view_rule.mapping.add_comment'|trans }}</button>
+								</form>
+							</div>
+							{% if f.getComment is not empty %}
+								<div class="comment-outside">{{ f.getComment }}</div>
+							{% endif %}
+						</td>
+					</tr>
+				{% endfor %}
+			</tbody>
+		</table>
+	{% else %}
+		<div>{{ 'view_rule.mapping.empty'|trans }}</div>
+	{% endif %}
 </div>
 <div id="help-content-mapping" class="help-content">
     <h2>{{'help.title'|trans}}
@@ -94,6 +117,3 @@
     <p>{{'help.viewrule.mapping'|trans|raw}}</p>
 </div>
 
-<script>
-
-</script>

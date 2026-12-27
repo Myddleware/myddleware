@@ -58,6 +58,7 @@ The files are updated but the database is not, and the failed upgrade task is st
 - Salesforce connector: `RecordTypeId` is available as a duplicate field on the module Account.
 - Docker: the Apache module `rewrite` is enabled.
 - Documents: the modification date, removed in version 4.4, is replaced by the creation date in the document list, the document page and the search filters.
+- Rule detail page: the field mapping tab is now a table organised like the rule edit page, with the target field first, then the source fields, the formula and the comment.
 
 ### Fixed
 

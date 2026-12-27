@@ -303,27 +303,6 @@ td > a {
 	margin-bottom: 5px;
 }
 
-/* Page View rule : mapping tab */
-
-.mapping-card {
-	margin-bottom: 10px;
-	box-shadow: 3px 3px 3px rgba(0,0,0,0.1);
-}
-
-.mapping-card-title {
-	margin: 10px;
-}
-
-.mapped-fields{
-	color: #198BCA;
-}
-
-.mapped-formula {
-	color: #0F66A9;
-}
-
-
-
 /* Page View Rule List  */
 
 .solution_block, .CRUD-icons, .creation-date {

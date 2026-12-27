@@ -121,19 +121,19 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     const searchInput = document.getElementById('field-filter');
-    const cards = document.querySelectorAll('.mapping-card');
+    const rows = document.querySelectorAll('.mapping-row');
 
     searchInput.addEventListener('input', function () {
         const query = this.value.trim().toLowerCase();
 
-        cards.forEach(card => {
-            const target = card.getAttribute('data-target');
-            const source = card.getAttribute('data-source');
+        rows.forEach(row => {
+            const target = row.getAttribute('data-target');
+            const source = row.getAttribute('data-source');
 
             if (target.includes(query) || source.includes(query)) {
-                card.style.display = '';
+                row.style.display = '';
             } else {
-                card.style.display = 'none';
+                row.style.display = 'none';
             }
         });
     });

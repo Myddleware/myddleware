@@ -477,14 +477,6 @@ color: #03c4eb!important;
 	text-decoration: none!important;
 }
 
-.mapping-container {
-	justify-content: center !important;
-}
-
-.mapping-container > .mapping-card {
-	margin: 30px;
-}
-
 .container_filter_step3{
 	max-width: 1449px;
 }
@@ -580,15 +572,6 @@ color: #03c4eb!important;
     font-size: 0.85rem;
     color: #333;
     z-index: 1000;
-}
-
-.mapping-card-body:hover .comment-outside {
-    display: block;
-}
-
-.mapping-card-body {
-	display: flex;
-	flex-direction: column;
 }
 
 .edit-button-name-list{
@@ -1619,4 +1602,78 @@ body.menu-is-open {
 
 #saveRuleParams{
 	max-width: 10%;
+}
+
+/* Rule detail view : mapping tab */
+#rule-mapping-view-table {
+	table-layout: fixed;
+	width: 100%;
+}
+
+#rule-mapping-view-table th,
+#rule-mapping-view-table td {
+	vertical-align: top;
+	text-align: left;
+	padding: .5rem;
+	overflow-wrap: anywhere;
+}
+
+/* Keep the technical name of the module as it is */
+#rule-mapping-view-table .small-header-field {
+	text-transform: none !important;
+}
+
+.col-view-target { width: 25%; }
+.col-view-source { width: 25%; }
+.col-view-formula { width: 32%; }
+.col-view-comment { width: 18%; }
+
+.mapping-view-target {
+	font-weight: 600;
+}
+
+.mapping-view-sources {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .5rem;
+}
+
+.mapping-view-badge {
+	font-size: smaller;
+	border: 2px dashed #05bfe6;
+}
+
+.rule-mapping-view .formula-slot {
+	min-width: 0;
+	padding: .375rem .5rem;
+}
+
+.rule-mapping-view .formula-full {
+	white-space: pre-wrap;
+}
+
+.rule-mapping-view .mapping-view-comment {
+	position: relative;
+}
+
+.rule-mapping-view .tooltip-icon {
+	position: static;
+}
+
+.rule-mapping-view .comment-box {
+	top: 2.5rem;
+	bottom: auto;
+}
+
+.rule-mapping-view .comment-box::before {
+	display: none;
+}
+
+.rule-mapping-view .comment-outside {
+	display: block;
+	position: static;
+	transform: none;
+	margin-top: .25rem;
+	white-space: pre-wrap;
+	box-shadow: none;
 }
