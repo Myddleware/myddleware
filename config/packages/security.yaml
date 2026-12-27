@@ -12,6 +12,7 @@ security:
     firewalls:
         login:
             pattern:  ^/api/login
+            user_checker: App\Security\UserChecker
             stateless: true
             json_login:
                 check_path: /api/login_check
@@ -22,6 +23,7 @@ security:
                 interval: '15 minutes'
         api:
             pattern:   ^/api
+            user_checker: App\Security\UserChecker
             stateless: true
             jwt: ~
         dev:
@@ -29,6 +31,7 @@ security:
             security: false
         main:
             pattern: .*
+            user_checker: App\Security\UserChecker
             provider: username_provider
             custom_authenticators:
                 - App\Security\SecurityAuthenticator
