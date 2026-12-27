@@ -167,7 +167,7 @@ class FormulaFunctionManager
 			}
 		}
 		// In case of simulation during rule creation (not edition), we don't have the current rule id.
-		// We set direction = 1 by default
+		// $currentRule contains the connectors and modules of the rule, or 0 if they are unknown (direction = 1 by default)
 		if ($forceDirection !== null) {
 			$direction = $forceDirection;
 		} elseif ($currentRule === 0) {
@@ -176,9 +176,13 @@ class FormulaFunctionManager
 			// Get rules detail
 			$ruleQuery = "SELECT * FROM rule WHERE id = :ruleId";
 			$stmt = $connection->prepare($ruleQuery);
-			$stmt->bindValue(':ruleId', $currentRule);
-			$result = $stmt->executeQuery();
-			$ruleRef = $result->fetchAssociative();
+			if (is_array($currentRule)) {
+				$ruleRef = $currentRule;
+			} else {
+				$stmt->bindValue(':ruleId', $currentRule);
+				$result = $stmt->executeQuery();
+				$ruleRef = $result->fetchAssociative();
+			}
 			$stmt->bindValue(':ruleId', $rule);
 			$result = $stmt->executeQuery();
 			$ruleLink = $result->fetchAssociative();
@@ -203,7 +207,6 @@ class FormulaFunctionManager
 					 OR $ruleRef['module_target'] == $ruleLink['module_target']
 				)
 			) 
-			OR ($currentRule === 0) // Manage simulation
 			OR (
 					!empty($direction)
 				AND $direction == '1'
@@ -272,7 +275,7 @@ class FormulaFunctionManager
 							LIMIT 1";
 			$direction = -1;
 		} else {
-			throw new \Exception('The connectors do not match between rule '.$currentRule.' and rule '.$rule.'. ');
+			throw new \Exception('The connectors do not match between rule '.(is_array($currentRule) ? '(not saved)' : $currentRule).' and rule '.$rule.'. ');
 		}
 		// Get the record id
 		$stmt = $connection->prepare($sqlParams);
@@ -289,7 +292,7 @@ class FormulaFunctionManager
 					// Return a code with the parent documcnet id
 					throw new \Exception('mdw_set_filter_status;'.$documentSearch['id']);
 				}
-				throw new \Exception('Failed to retrieve a related document. No data for the field '.$sourceFieldName.'. There is not record with the ID '.('1' == $direction ? 'source' : 'target').' '.$field.' in the rule '.$ruleLink['name'].'. This document is queued. ');
+				throw new \Exception('Failed to retrieve a related document. No data for the field '.$sourceFieldName.'. There is not record with the ID '.('1' == $direction ? 'source' : 'target').' '.$field.' in the rule '.($ruleLink['name'] ?? $rule).'. This document is queued. ');
 			} else {
 				return '';
 			}

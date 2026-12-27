@@ -56,6 +56,8 @@ class DocumentManager
     protected $ruleName;
     protected $ruleMode;
     protected $ruleId;
+    // Connectors and modules of a rule not saved yet (only used by the simulation)
+    protected ?array $unsavedRule = null;
     protected $ruleFields;
     protected $ruleRelationships;
     protected $ruleFilters;
@@ -684,6 +686,17 @@ class DocumentManager
         try {
         $this->ruleId = $ruleId;
     } finally {
+            $this->debugLogger?->logEnd(__CLASS__, __FUNCTION__);
+        }
+    }
+
+    // Set the connectors and modules of a rule not saved yet, so the formula function lookup can find its direction
+    public function setUnsavedRule(?array $unsavedRule)
+    {
+        $this->debugLogger?->logStart(__CLASS__, __FUNCTION__, ['unsavedRule' => $unsavedRule]);
+        try {
+            $this->unsavedRule = $unsavedRule;
+        } finally {
             $this->debugLogger?->logEnd(__CLASS__, __FUNCTION__);
         }
     }
@@ -1998,7 +2011,7 @@ class DocumentManager
                 if ($f = $this->formulaManager->execFormule()) {
 					// Check if variables are requiered for the formula
 					if ($this->isVariableRequested($f)) {
-						$currentRule = $this->ruleId;
+						$currentRule = $this->unsavedRule ?? $this->ruleId;
 						$connection = $this->connection;
 						$entityManager = $this->entityManager;
 						$solutionManager = $this->solutionManager;

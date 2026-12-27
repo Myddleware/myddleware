@@ -535,7 +535,14 @@ class RuleController extends AbstractController
         $this->debugLogger->logStart(__CLASS__, __FUNCTION__, ['request' => $request]);
         $__debugReturn = null;
         try {
-        $ruleKey = $this->sessionService->getParamRuleLastKey();
+        // The rule id is sent only when an existing rule is edited
+        $ruleKey = $request->request->get('rule_id') ?: $this->sessionService->getParamRuleLastKey();
+        if ($ruleKey) {
+            $rule = $this->entityManager->getRepository(Rule::class)->find($ruleKey);
+            if ($rule && !$this->getUser()->isAdmin() && $rule->getCreatedBy()->getId() !== $this->getUser()->getId()) {
+                return $__debugReturn = new Response(json_encode(['error' => 'Access denied']), 403);
+            }
+        }
         $simulationData = $this->ruleSimulationService->simulatePreview($request->request->all(), $ruleKey);
 
         if (isset($simulationData['error'])) {

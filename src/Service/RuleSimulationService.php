@@ -211,7 +211,7 @@ public function simulatePreview(array $requestData, ?string $ruleKey = null): ar
         ];
     }
 
-    return $this->transformRecord($record, $mapping, $ruleKey, $queryVal);
+    return $this->transformRecord($record, $mapping, $ruleKey, $queryVal, $ruleKey ? null : $this->getUnsavedRule($requestData));
 }
 
     public function buildRequestDataFromRule(Rule $rule): array
@@ -248,15 +248,45 @@ public function simulatePreview(array $requestData, ?string $ruleKey = null): ar
         ];
     }
 
-    private function transformRecord(array $record, array $mapping, ?string $ruleKey, ?string $queryVal): array
+    /**
+     * Connectors and modules of a rule in creation. They give the direction of the lookups.
+     */
+    private function getUnsavedRule(array $requestData): ?array
     {
-        if ($ruleKey) $this->documentManager->setRuleId($ruleKey);
+        if (empty($requestData['src_connector_id']) || empty($requestData['tgt_connector_id'])) {
+            return null;
+        }
 
+        return [
+            'conn_id_source' => $requestData['src_connector_id'],
+            'conn_id_target' => $requestData['tgt_connector_id'],
+            'module_source'  => $requestData['src_module'] ?? '',
+            'module_target'  => $requestData['tgt_module'] ?? '',
+        ];
+    }
+
+    private function transformRecord(array $record, array $mapping, ?string $ruleKey, ?string $queryVal, ?array $unsavedRule = null): array
+    {
         $variablesEntity = $this->variableRepository->findAll();
         $variables = [];
         foreach ($variablesEntity as $v) $variables[$v->getName()] = $v->getFormattedValue();
-        $this->documentManager->setParam(['variables' => $variables]);
-        $this->documentManager->setDocumentType('C'); 
+        // setParam sets the rule id of the document, so the rule has to be given here.
+        // The formula function lookup expects the rule id 0 when the rule isn't saved yet.
+        $this->documentManager->setParam([
+            'variables'  => $variables,
+            'rule'       => [
+                'id'         => $ruleKey ?: 0,
+                'name_slug'  => '',
+                'mode'       => '0',
+                'created_by' => null,
+            ],
+            'ruleFields' => [],
+            'data'       => ['id' => $record['id'] ?? ''],
+        ]);
+        // No document in a simulation: without id, lookup doesn't create any document relationship
+        $this->documentManager->setId('');
+        $this->documentManager->setUnsavedRule($unsavedRule);
+        $this->documentManager->setDocumentType('C');
 
         $before = [];
         $after = [];
@@ -271,8 +301,15 @@ public function simulatePreview(array $requestData, ?string $ruleKey = null): ar
                 'related_rule'      => '',
             ];
 
-            $response = $this->documentManager->getTransformValue($record, $transformConfig);
-            $afterVal = (is_array($response) && isset($response['message'])) ? $response['message'] : $response;
+            // getTransformValue returns null and adds the error to the document message when the transformation fails
+            $previousMessage = $this->documentManager->getMessage();
+            $afterVal = $this->documentManager->getTransformValue($record, $transformConfig);
+            if (null === $afterVal) {
+                $error = substr($this->documentManager->getMessage(), strlen($previousMessage));
+                if ('' !== $error) {
+                    $afterVal = $error;
+                }
+            }
 
             $fieldsBefore = [];
             if (empty($cfg['champs'])) {

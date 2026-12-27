@@ -1678,6 +1678,8 @@ $(document).ready(function() {
     fd.append('tgt_connector_id', getVal('target-connector'));
     fd.append('src_module', getVal('source-module'));
     fd.append('tgt_module', getVal('target-module'));
+    // Required to get the direction of the lookups
+    if (window.initialRule?.mode === 'edit') fd.append('rule_id', window.initialRule.id);
 
     const pContainer = UI.get('step-3-params-container');
     if (pContainer) {
