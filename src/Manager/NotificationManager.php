@@ -315,13 +315,23 @@ class NotificationManager
 			$limitDate = new DateTime('now', new \DateTimeZone('GMT'));
 			$limitDate->modify('-24 hours');
 				
+			// The table document has no modification date, so we use the logs to find the documents processed during the period
+			// The filter on job avoids a full scan of the table log (no index on log.created)
             $sqlParams = "	SELECT
-								count(document.id) cpt,
+								count(DISTINCT document.id) cpt,
 								document.global_status
-							FROM document
+							FROM job
+								INNER JOIN log
+									ON log.job_id = job.id
+								INNER JOIN document
+									ON document.id = log.doc_id
 							WHERE
-									document.deleted = 0
-								AND document.date_modified > :limitDate	   
+									(
+										job.end IS NULL
+									 OR job.end >= :limitDate
+									)
+								AND log.created > :limitDate
+								AND document.deleted = 0
 							GROUP BY document.global_status";
             $stmt = $this->connection->prepare($sqlParams);
 			$stmt->bindValue('limitDate', $limitDate->format('Y-m-d H:i:s'));

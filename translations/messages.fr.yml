@@ -501,8 +501,8 @@ list_flux:
     filter:
         delete_confirm: Êtes-vous sûr de vouloir effacer les filtres de recherche ?
         date_created: Date de création
-        date_modified_start: Date de modification (début)
-        date_modified_end: Date de modification (fin)
+        date_created_start: Date de création (début)
+        date_created_end: Date de création (fin)
         rule: Règle
         status: Statut
         global_status: Statut global
@@ -1407,8 +1407,8 @@ document:
     label: "Filtres"
     default: "- Sélectionnez vos filtres -"
     reference: "Référence"
-    date_modif_start: "Date de modification (début)"
-    date_modif_end: "Date de modification (fin)"
+    date_modif_start: "Date de création (début)"
+    date_modif_end: "Date de création (fin)"
     module_source: "Module source"
     module_target: "Module cible"
     target: "ID cible"

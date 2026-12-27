@@ -500,8 +500,8 @@ list_flux:
     filter:
         delete_confirm: Are you sure you want to delete the research filters?
         date_created: Creation date
-        date_modified_start: Date of modification start
-        date_modified_end: Date of modification end
+        date_created_start: Creation date (start)
+        date_created_end: Creation date (end)
         rule: Rule name
         status: Status
         global_status: Global status
@@ -1406,8 +1406,8 @@ document:
     label: "Filters"
     default: "- Select your filters -"
     reference: "Reference"
-    date_modif_start: "Date of modification (start)"
-    date_modif_end: "Date of modification (end)"
+    date_modif_start: "Creation date (start)"
+    date_modif_end: "Creation date (end)"
     module_source: "Source module"
     module_target: "Target module"
     target: "Target ID"

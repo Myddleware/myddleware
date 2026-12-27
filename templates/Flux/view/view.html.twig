@@ -95,7 +95,6 @@
 						<th>{{'view_flux.header.gblstatut'|trans}}</th>
 						<th>{{'view_flux.header.dateref'|trans}}</th>
 						<th>{{'view_flux.header.date_created'|trans}}</th>
-						<th>{{'view_flux.header.date_modified'|trans}}</th>
 						{% if doc.getParentId %}
 							<th>{{'view_flux.header.parent'|trans}}</th>
 						{% endif %}
@@ -143,7 +142,6 @@
 						</td>
 						<td class="ctr">{{ doc.getSourceDateModified|date(app.user.dateFormat ~ " H:i:s", app.user.timezone) }}</td>
 						<td class="ctr">{{ doc.getDateCreated|date(app.user.dateFormat ~ " H:i:s", app.user.timezone) }}</td>
-						<td class="ctr">{{ doc.getDateModified|date(app.user.dateFormat ~ " H:i:s", app.user.timezone) }}</td>
 						{% if doc.getParentId %}
 							<td>
 								<a href="{{ path('flux_modern',{'id' : doc.getParentId }) }}" title="">{{ doc.getParentId }}</a>
@@ -307,7 +305,7 @@
 									<th>{{'list_flux.tab.name'|trans}}</th>
 									<th>{{'list_flux.tab.source_id'|trans}}</th>
 									<th>{{'list_flux.tab.target_id'|trans}}</th>
-									<th>{{'list_flux.tab.date_modified'|trans}}</th>
+									<th>{{'list_flux.tab.date_created'|trans}}</th>
 									<th>{{'list_flux.tab.type'|trans}}</th>
 									<th>{{'list_flux.tab.statut'|trans}}</th>
 								</tr>
@@ -321,7 +319,7 @@
 										</td>
 										<td class="ctr">{{ flux.source }}</td>
 										<td class="ctr">{{ flux.target }}</td>
-										<td class="ctr">{{ flux.dateModified|date(app.user.dateFormat ~ " H:i:s", app.user.timezone) }}</td>
+										<td class="ctr">{{ flux.dateCreated|date(app.user.dateFormat ~ " H:i:s", app.user.timezone) }}</td>
 										<td class="ctr">{{ flux.type }}</td>
 										<td class="ctr">
 											<div class="gblstatus_{{ flux.globalStatus|lower }}">{{ flux.status }}
@@ -352,7 +350,7 @@
 									<th>{{'list_flux.tab.name'|trans}}</th>
 									<th>{{'list_flux.tab.source_id'|trans}}</th>
 									<th>{{'list_flux.tab.target_id'|trans}}</th>
-									<th>{{'list_flux.tab.date_modified'|trans}}</th>
+									<th>{{'list_flux.tab.date_created'|trans}}</th>
 									<th>{{'list_flux.tab.type'|trans}}</th>
 									<th>{{'list_flux.tab.statut'|trans}}</th>
 								</tr>
@@ -397,7 +395,7 @@
 									<th>{{'list_flux.tab.name'|trans}}</th>
 									<th>{{'list_flux.tab.source_id'|trans}}</th>
 									<th>{{'list_flux.tab.target_id'|trans}}</th>
-									<th>{{'list_flux.tab.date_modified'|trans}}</th>
+									<th>{{'list_flux.tab.source_date_modified'|trans}}</th>
 									<th>{{'list_flux.tab.type'|trans}}</th>
 									<th>{{'list_flux.tab.statut'|trans}}</th>
 								</tr>
@@ -452,7 +450,7 @@
 									<th>{{'list_flux.tab.name'|trans}}</th>
 									<th>{{'list_flux.tab.source_id'|trans}}</th>
 									<th>{{'list_flux.tab.target_id'|trans}}</th>
-									<th>{{'list_flux.tab.date_modified'|trans}}</th>
+									<th>{{'list_flux.tab.source_date_modified'|trans}}</th>
 									<th>{{'list_flux.tab.type'|trans}}</th>
 									<th>{{'list_flux.tab.statut'|trans}}</th>
 								</tr>
@@ -492,7 +490,7 @@
 									<th>{{'list_flux.tab.name'|trans}}</th>
 									<th>{{'list_flux.tab.source_field'|trans}}</th>
 									<th>{{'list_flux.tab.source_id'|trans}}</th>
-									<th>{{'list_flux.tab.date_modified'|trans}}</th>
+									<th>{{'list_flux.tab.date_created'|trans}}</th>
 									<th>{{'list_flux.tab.type'|trans}}</th>
 									<th>{{'list_flux.tab.statut'|trans}}</th>
 								</tr>
@@ -506,7 +504,7 @@
 										</td>
 										<td class="ctr">{{ flux.sourceField }}</td>
 										<td class="ctr">{{ flux.source }}</td>
-										<td class="ctr">{{ flux.dateModified|date(app.user.dateFormat ~ " H:i:s", app.user.timezone) }}</td>
+										<td class="ctr">{{ flux.dateCreated|date(app.user.dateFormat ~ " H:i:s", app.user.timezone) }}</td>
 										<td class="ctr">{{ flux.type }}</td>
 										<td class="ctr">
 											<div class="gblstatus_{{ flux.globalStatus|lower }}">{{ flux.status }}
@@ -537,7 +535,7 @@
 									<th>{{'list_flux.tab.name'|trans}}</th>
 									<th>{{'list_flux.tab.source_field'|trans}}</th>
 									<th>{{'list_flux.tab.source_id'|trans}}</th>
-									<th>{{'list_flux.tab.date_modified'|trans}}</th>
+									<th>{{'list_flux.tab.date_created'|trans}}</th>
 									<th>{{'list_flux.tab.type'|trans}}</th>
 									<th>{{'list_flux.tab.statut'|trans}}</th>
 								</tr>
@@ -582,7 +580,7 @@
 									<th>{{'list_flux.tab.name'|trans}}</th>
 									<th>{{'list_flux.tab.source_field'|trans}}</th>
 									<th>{{'list_flux.tab.source_id'|trans}}</th>
-									<th>{{'list_flux.tab.date_modified'|trans}}</th>
+									<th>{{'list_flux.tab.date_created'|trans}}</th>
 									<th>{{'list_flux.tab.type'|trans}}</th>
 									<th>{{'list_flux.tab.statut'|trans}}</th>
 								</tr>
@@ -596,7 +594,7 @@
 										</td>
 										<td class="ctr">id</td>
 										<td class="ctr">{{ flux.source }}</td>
-										<td class="ctr">{{ flux.dateModified|date(app.user.dateFormat ~ " H:i:s", app.user.timezone) }}</td>
+										<td class="ctr">{{ flux.dateCreated|date(app.user.dateFormat ~ " H:i:s", app.user.timezone) }}</td>
 										<td class="ctr">{{ flux.type }}</td>
 										<td class="ctr">
 											<div class="gblstatus_{{ flux.globalStatus|lower }}">{{ flux.status }}
@@ -627,7 +625,7 @@
 									<th>{{'list_flux.tab.name'|trans}}</th>
 									<th>{{'list_flux.tab.source_field'|trans}}</th>
 									<th>{{'list_flux.tab.source_id'|trans}}</th>
-									<th>{{'list_flux.tab.date_modified'|trans}}</th>
+									<th>{{'list_flux.tab.date_created'|trans}}</th>
 									<th>{{'list_flux.tab.type'|trans}}</th>
 									<th>{{'list_flux.tab.statut'|trans}}</th>
 								</tr>

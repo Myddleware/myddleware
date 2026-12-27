@@ -64,7 +64,7 @@
 				{{ form_widget(form.target_id) }}
 			</div>
 			<div class=" col-md-3">
-				<h4>{{'list_flux.filter.date_modified'|trans}}</h4>
+				<h4>{{'list_flux.filter.date_created'|trans}}</h4>
 				{{ form_label(form.date_modif_start, 'list_flux.start'|trans) }}
 				{{ form_widget(form.date_modif_start) }}
 				{{ form_label(form.date_modif_end, 'list_flux.end'|trans) }}
@@ -135,7 +135,7 @@
 								<th scope="col" class="p-2">{{'list_flux.tab.source_id'|trans}}</th>
 								<th scope="col" class="p-2">{{'list_flux.tab.target_id'|trans}}</th>
 								<th scope="col" class="p-2">{{'list_flux.tab.reference'|trans}}</th>
-								<th scope="col" class="p-2">{{'list_flux.tab.date_modified'|trans}}</th>
+								<th scope="col" class="p-2">{{'list_flux.tab.date_created'|trans}}</th>
 								<th scope="col" class="p-2">{{'list_flux.tab.statut'|trans}}</th>
 								<th scope="col" class="p-2">{{'list_flux.tab.type'|trans}}</th>
 							</tr>
@@ -159,7 +159,7 @@
 								<td>{{ flux.source_id }}</td>
 								<td>{{ flux.target_id }}</td>
 								<td>{{ flux.source_date_modified|date(app.user.dateFormat ~ " H:i:s", app.user.timezone) }}</td>
-								<td>{{ flux.date_modified|date(app.user.dateFormat ~ " H:i:s", app.user.timezone) }}</td>
+								<td>{{ flux.date_created|date(app.user.dateFormat ~ " H:i:s", app.user.timezone) }}</td>
 								<td class="ctr">
 									<div class="gblstatus_{{ flux.global_status|lower }}">{{ flux.status }}
 										{% if flux.global_status|lower == 'close' %}
@@ -194,7 +194,7 @@
 							<th>{{'list_flux.tab.source_id'|trans}}</th>
 							<th>{{'list_flux.tab.target_id'|trans}}</th>
 							<th>{{'list_flux.tab.reference'|trans}}</th>
-							<th>{{'list_flux.tab.date_modified'|trans}}</th>
+							<th>{{'list_flux.tab.date_created'|trans}}</th>
 							<th>{{'list_flux.tab.statut'|trans}}</th>
 							<th>{{'list_flux.tab.type'|trans}}</th>
 						</tr>

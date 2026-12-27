@@ -57,7 +57,11 @@ The files are updated but the database is not, and the failed upgrade task is st
 - Document data are now stored directly as JSON. Data saved by version 4.4.0-1 are still readable.
 - Salesforce connector: `RecordTypeId` is available as a duplicate field on the module Account.
 - Docker: the Apache module `rewrite` is enabled.
+- Documents: the modification date, removed in version 4.4, is replaced by the creation date in the document list, the document page and the search filters.
 
 ### Fixed
 
 - Upgrade command: the database update failed because of missing classes.
+- Notification email: the numbers of documents sent, in error, open and cancelled were always 0.
+- Document list and document page: errors caused by the modification date removed in version 4.4.
+- Document page: the date in the history table is now labelled "Date of reference".

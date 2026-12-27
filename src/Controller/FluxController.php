@@ -517,7 +517,6 @@ class FluxController extends AbstractController
             SELECT 
                 document.id, 
                 document.date_created, 
-                document.date_modified, 
                 document.status, 
                 document.source_id, 
                 document.target_id, 
@@ -535,7 +534,7 @@ class FluxController extends AbstractController
             " WHERE 
                     document.deleted = 0 "
                     .$where.
-            " ORDER BY document.date_modified DESC"
+            " ORDER BY document.date_created DESC"
             ." LIMIT ". $limit;
         $stmt = $this->entityManager->getConnection()->prepare($query);
         // Add parameters to the query
