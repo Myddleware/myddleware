@@ -24,6 +24,7 @@
 
 namespace App\Controller;
 
+use App\Manager\JobManager;
 use App\Manager\TemplateManager;
 use App\Service\DebugLogger;
 use Symfony\Component\HttpFoundation\Request;
@@ -79,7 +80,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
     }
 
     #[Route('/template/apply', name: 'regle_template_apply', methods: ['POST'])]
-    public function applyTemplate(Request $request, TemplateManager $templateManager): JsonResponse {
+    public function applyTemplate(Request $request, TemplateManager $templateManager, JobManager $jobManager): JsonResponse {
         $this->debugLogger->logStart(__CLASS__, __FUNCTION__, ['request' => $request, 'templateManager' => $templateManager]);
         $__debugReturn = null;
         try {
@@ -104,6 +105,9 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
                     'message' => $result['message'] ?? 'Error'
                 ], 500);
             }
+
+            // Add the new rules to the rule order
+            $jobManager->orderRules();
 
             $this->addFlash('rule.template.success', $this->translator->trans('animate.template.success'));
             $redirectUrl = $this->generateUrl('regle_list');

@@ -9,6 +9,7 @@ use App\Entity\RuleParam;
 use App\Entity\RuleParamAudit;
 use App\Entity\RuleRelationShip;
 use App\Entity\User;
+use App\Manager\JobManager;
 use App\Repository\RuleRepository;
 use App\Service\RuleCleanupService;
 use App\Service\RuleDuplicateService;
@@ -26,7 +27,8 @@ class RulePersistenceService
         private Connection $connection,
         private RuleCleanupService $ruleCleanupService,
         private RuleDuplicateService $ruleDuplicateService,
-        private RuleRepository $ruleRepository
+        private RuleRepository $ruleRepository,
+        private JobManager $jobManager
     ) {
     }
 
@@ -300,6 +302,10 @@ class RulePersistenceService
             ]);
         });
 
+        // The lookups may have changed: recalculate the order of all rules once the rule is committed.
+        // On failure orderRules logs the error and keeps the previous order, the rule stays saved.
+        $this->jobManager->orderRules();
+
         return [
             'id' => $ruleId,
             'is_edit' => $isEdit
@@ -439,6 +445,9 @@ class RulePersistenceService
 
         // Duplication des workflows via le service dédié
         $this->ruleDuplicateService->duplicateWorkflows($originalRule->getId(), $newRule);
+
+        // Add the new rule to the rule order (without it, the rule is ignored by "synchro ALL")
+        $this->jobManager->orderRules();
     }
 
     /**

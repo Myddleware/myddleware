@@ -1132,6 +1132,8 @@ class JobManager
         try {
             // Récupération de toutes les règles avec leurs règles liées (si plusieurs elles sont toutes au même endroit)
             // Si la règle n'a pas de relation on initialise l'ordre à 1 sinon on met 99
+            // GROUP_CONCAT is truncated to 1024 bytes by default in MySQL, some lookups could be lost
+            $this->connection->executeStatement('SET SESSION group_concat_max_len = 16777216');
             $sql = "SELECT
 						rule.id,
 						GROUP_CONCAT(rulefield.formula SEPARATOR ';') formula
@@ -1151,7 +1153,7 @@ class JobManager
 					$matches = array();
                     $rules[$key]['rulesLinked'] = array();
                     // Only of lookup in the formula 
-                    if (str_contains($rule['formula'], 'lookup')) {
+                    if (str_contains((string) $rule['formula'], 'lookup')) {
                         // Get the second parameters (rule id) of the lookup functions
                         preg_match_all('/\blookup\s*\(\s*[^,]+,\s*(["\'])(.*?)\1\s*(?=,|\))/i', $rule['formula'], $matches);
                         // Transform result and add it to the other rules (old relationships)
