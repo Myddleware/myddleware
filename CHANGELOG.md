@@ -51,6 +51,7 @@ The files are updated but the database is not, and the failed upgrade task is st
 - Eventbrite connector: billing, shipping, work and home addresses.
 - Formula function `generateError`, to put a document in error with a custom message.
 - Command `myddleware:convert-json-data`, to convert old serialized data into JSON.
+- System settings: maximum document search time (20 seconds by default). A search that takes longer is stopped and a message asks the user to add filters.
 
 ### Changed
 
@@ -66,3 +67,8 @@ The files are updated but the database is not, and the failed upgrade task is st
 - Notification email: the numbers of documents sent, in error, open and cancelled were always 0.
 - Document list and document page: errors caused by the modification date removed in version 4.4.
 - Document page: the date in the history table is now labelled "Date of reference".
+- Rule simulation: fields using the formula function `lookup` were always empty. The simulation now returns the related record ID, including for a rule being created and for a lookup to a rule in the opposite direction.
+- Rule simulation: when a formula fails, the error message is displayed instead of an empty field.
+- Document list: searches are faster on large databases, the documents are no longer counted beyond the maximum number of results. The indexes of the table `document` are also changed by the upgrade: this step can be long on a big table.
+- Document list: the sort field sent by the browser was added to the SQL query without any check.
+- System settings: the table settings could be saved by any logged-in user. This is now restricted to administrators.

@@ -42,6 +42,7 @@
     "laminas/laminas-stdlib": "3.21.0",
     "lexik/jwt-authentication-bundle": "^3.0",
     "nelmio/cors-bundle": "^2.2",
+    "nikic/php-parser": "^5.0",
     "pagerfanta/pagerfanta": "^4.5",
     "phpdocumentor/reflection-docblock": "^5.3",
     "prestashop/prestashop-webservice-lib": "dev-master",

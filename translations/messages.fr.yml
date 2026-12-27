@@ -475,6 +475,7 @@ delete_connector:
         success: Connecteur supprimé avec succès
 
 list_flux:
+    search_timeout: La recherche était trop longue et a été arrêtée. Ajoutez des filtres (règle, date de création, statut...) pour réduire le nombre de documents.
     more_filter: Plus de filtres
     start: Début
     end: Fin
@@ -1189,6 +1190,8 @@ settings:
         description: Configurez l'affichage des tableaux dans l'application.
         rows_per_page: Lignes par page
         maximum_results: Resultats maximum
+        search_timeout: Durée maximale d'une recherche de documents (secondes)
+        search_timeout_hint: La base de données arrête la recherche au-delà de cette durée. Utilisez une valeur inférieure au timeout du serveur web. 0 = aucune limite.
 
     logs:
         title: Logs

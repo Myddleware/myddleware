@@ -17,6 +17,8 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class ConfigRepository extends ServiceEntityRepository
 {
+    private const DEFAULT_SEARCH_TIMEOUT = 20;
+
     private DebugLogger $debugLogger;
 
     public function __construct(ManagerRegistry $registry, DebugLogger $debugLogger)
@@ -153,6 +155,40 @@ class ConfigRepository extends ServiceEntityRepository
                 $entityManager->persist($config);
                 $entityManager->flush();
             }
+        } finally {
+            $this->debugLogger->logEnd(__CLASS__, __FUNCTION__);
+        }
+    }
+
+    // Maximum time (in seconds) allowed to a document search, 0 = no limit
+    public function getSearchTimeout(): int
+    {
+        $this->debugLogger->logStart(__CLASS__, __FUNCTION__, []);
+        $__debugReturn = null;
+        try {
+            $config = $this->findOneBy(['name' => 'search_timeout']);
+
+            return $__debugReturn = null !== $config ? max(0, (int) $config->getValue()) : self::DEFAULT_SEARCH_TIMEOUT;
+        } finally {
+            $this->debugLogger->logEnd(__CLASS__, __FUNCTION__, $__debugReturn);
+        }
+    }
+
+    public function setSearchTimeout(int $newTimeout): void
+    {
+        $this->debugLogger->logStart(__CLASS__, __FUNCTION__, ['newTimeout' => $newTimeout]);
+        try {
+            $entityManager = $this->getEntityManager();
+
+            $config = $this->findOneBy(['name' => 'search_timeout']);
+            // The parameter doesn't exist in the databases created before version 4.4.1
+            if (!$config) {
+                $config = new Config();
+                $config->setName('search_timeout');
+            }
+            $config->setValue((string) $newTimeout);
+            $entityManager->persist($config);
+            $entityManager->flush();
         } finally {
             $this->debugLogger->logEnd(__CLASS__, __FUNCTION__);
         }

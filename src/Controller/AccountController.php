@@ -35,6 +35,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -614,6 +615,8 @@ class AccountController extends AbstractController
         $config['pager'] = $this->entityManager->getRepository(Config::class)->findPager()['value'] ?? '20';
         // get the search limit from the config repository
         $config['search_limit'] = $this->entityManager->getRepository(Config::class)->getSearchLimit()['value'] ?? '1000';
+        // get the maximum search time (in seconds) from the config repository
+        $config['search_timeout'] = $this->entityManager->getRepository(Config::class)->getSearchTimeout();
 
         return $__debugReturn = new JsonResponse(['success' => true, 'config' => $config]);
     } finally {
@@ -852,6 +855,7 @@ class AccountController extends AbstractController
     }
 
     #[Route('/api/account/config/update', name: 'api_account_config_update', methods: ['POST'])]
+    #[IsGranted('ROLE_ADMIN')]
     public function updateConfig(Request $request): JsonResponse
     {
         $this->debugLogger->logStart(__CLASS__, __FUNCTION__, ['request' => $request]);
@@ -887,6 +891,15 @@ class AccountController extends AbstractController
                 return $__debugReturn = new JsonResponse(['error' => 'Maximum results must be at least 1'], 400);
             }
             $configRepository->setSearchLimit($maximumResults);
+        }
+
+        // Update the maximum search time (in seconds, 0 = no limit)
+        if (isset($data['searchTimeout'])) {
+            $searchTimeout = filter_var($data['searchTimeout'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 3600]]);
+            if (false === $searchTimeout) {
+                return $__debugReturn = new JsonResponse(['error' => 'Maximum search time must be between 0 and 3600 seconds'], 400);
+            }
+            $configRepository->setSearchTimeout($searchTimeout);
         }
 
         return $__debugReturn = new JsonResponse(['success' => true, 'message' => 'Configuration updated successfully']);

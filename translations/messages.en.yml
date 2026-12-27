@@ -474,6 +474,7 @@ delete_connector:
         success: Connector deleted successfully
 
 list_flux:
+    search_timeout: The search took too long and has been stopped. Please add filters (rule, creation date, status...) to reduce the number of documents.
     more_filter: More filters
     start: Start
     end: End
@@ -1190,6 +1191,8 @@ settings:
         description: Configure how tables display data across the application.
         rows_per_page: Rows per page
         maximum_results: Maximum results
+        search_timeout: Maximum document search time (seconds)
+        search_timeout_hint: The database stops the search after this time. Use a value lower than the timeout of the web server. 0 = no limit.
 
     logs:
         title: Logs

@@ -61,6 +61,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Psr\Log\LoggerInterface;
 
 use App\Service\DebugLogger;
+use App\Service\SearchQueryRunner;
+use App\Service\SearchTimeoutException;
 #[Route('/rule')]
 class FluxController extends AbstractController
 {
@@ -74,6 +76,7 @@ class FluxController extends AbstractController
     private SolutionManager $solutionManager;
     private ToolsManager $toolsManager;
     private LoggerInterface $logger;
+    private SearchQueryRunner $searchQueryRunner;
 
     public function __construct(
         SessionService $sessionService,
@@ -84,6 +87,7 @@ class FluxController extends AbstractController
         ToolsManager $toolsManager,
         Connection $connection,
         LoggerInterface $logger,
+        SearchQueryRunner $searchQueryRunner,
         DebugLogger $debugLogger
     ) {
         $this->debugLogger = $debugLogger;
@@ -95,6 +99,7 @@ class FluxController extends AbstractController
         $this->toolsManager = $toolsManager;
         $this->connection = $connection;
         $this->logger = $logger;
+        $this->searchQueryRunner = $searchQueryRunner;
 
         // Init parameters
         $configRepository = $this->entityManager->getRepository(Config::class);
@@ -399,7 +404,15 @@ class FluxController extends AbstractController
         }
 
         if (!$doNotSearch) {
-			$resultSearch = $this->searchDocuments($data, $page, $limit); 
+            try {
+                $this->searchQueryRunner->start();
+                $resultSearch = $this->searchDocuments($data, $page, $limit);
+            } catch (SearchTimeoutException $e) {
+                $this->logger->warning('Document search: '.$e->getMessage());
+                $this->addFlash('filter.document.warning', $this->translator->trans('list_flux.search_timeout'));
+                $resultSearch = [];
+                $page = 1;
+            }
 		} else {
 			$resultSearch = array();
 		}
@@ -536,23 +549,23 @@ class FluxController extends AbstractController
                     .$where.
             " ORDER BY document.date_created DESC"
             ." LIMIT ". $limit;
-        $stmt = $this->entityManager->getConnection()->prepare($query);
         // Add parameters to the query
+        $params = [];
         // Source content
         if (!empty($data['source_content'])) {
-            $stmt->bindValue(':source_content', "%".$data['source_content']."%");
+            $params['source_content'] = "%".$data['source_content']."%";
         }
         // Target content
         if (!empty($data['target_content'])) {
-            $stmt->bindValue(':target_content', "%".$data['target_content']."%");
+            $params['target_content'] = "%".$data['target_content']."%";
         }
         // Date modified start
         if (!empty($data['date_modif_start'])) {
-            $stmt->bindValue(':dateModifiedStart', str_replace(',','',$data['date_modif_start']));
+            $params['dateModifiedStart'] = str_replace(',','',$data['date_modif_start']);
         }
         // Date modified end
         if (!empty($data['date_modif_end'])) {
-            $stmt->bindValue(':dateModifiedEnd', $data['date_modif_end']);
+            $params['dateModifiedEnd'] = $data['date_modif_end'];
         }
         // Rule
         if (
@@ -560,36 +573,36 @@ class FluxController extends AbstractController
              OR !empty($data['customWhere']['rule'])
          ) {
             $ruleFilter = trim((!empty($data['customWhere']['rule']) ? $data['customWhere']['rule'] : $data['rule']));
-            $stmt->bindValue(':ruleName', $ruleFilter);
+            $params['ruleName'] = $ruleFilter;
         }
         // Status
         if (!empty($data['status'])) {
-            $stmt->bindValue(':status', $data['status']);
+            $params['status'] = $data['status'];
         }
         // customWhere can have several status (open and error from the error dashlet in the home page)
         if (!empty($data['customWhere']['gblstatus'])) {
             $i = 0;
-            foreach($data['customWhere']['gblstatus'] as $globalStatus) {
-                $stmt->bindValue(':gblstatus'.$i, $gblstatus);
+            foreach($data['customWhere']['gblstatus'] as $gblstatus) {
+                $params['gblstatus'.$i] = $gblstatus;
                 $i++;
             }
         } elseif (!empty($data['gblstatus'])) {
-            $stmt->bindValue(':gblstatus', $data['gblstatus']);
+            $params['gblstatus'] = $data['gblstatus'];
         }
         // Type
         if (!empty($data['type'])) {
-            $stmt->bindValue(':type', $data['type']);
+            $params['type'] = $data['type'];
         }
         // Target id
         if (!empty($data['target_id'])) {
-            $stmt->bindValue(':target_id', $data['target_id']);
+            $params['target_id'] = $data['target_id'];
         }
         // Source id
         if (!empty($data['source_id'])) {
-            $stmt->bindValue(':source_id', $data['source_id']);
+            $params['source_id'] = $data['source_id'];
         }
         // Run the query and return the results
-        return $__debugReturn = $stmt->executeQuery()->fetchAllAssociative();
+        return $__debugReturn = $this->searchQueryRunner->fetchAllAssociative($query, $params);
     } finally {
             $this->debugLogger->logEnd(__CLASS__, __FUNCTION__, $__debugReturn);
         }

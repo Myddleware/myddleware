@@ -54,6 +54,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use App\Service\DebugLogger;
+use App\Service\SearchQueryRunner;
+use App\Service\SearchTimeoutException;
 
 #[Route('/rule')]
 class FilterController extends AbstractController
@@ -77,6 +79,18 @@ class FilterController extends AbstractController
         'module_target' => 'FluxFilterModuleTarget',
         'sort_field' => 'FluxFilterSortField',
         'sort_order' => 'FluxFilterSortOrder',
+    ];
+
+    // Fields allowed to sort the documents (value sent by the form => SQL column)
+    private const SORT_FIELDS = [
+        'id' => 'document.id',
+        'name' => 'rule.name',
+        'date_created' => 'document.date_created',
+        'status' => 'document.status',
+        'source_id' => 'document.source_id',
+        'target_id' => 'document.target_id',
+        'type' => 'document.type',
+        'source_date_modified' => 'document.source_date_modified',
     ];
 
     /**
@@ -115,6 +129,7 @@ class FilterController extends AbstractController
 
     private DocumentRepository $documentRepository;
     private SessionService $sessionService;
+    private SearchQueryRunner $searchQueryRunner;
 
     public function __construct(
         SessionService $sessionService,
@@ -125,6 +140,7 @@ class FilterController extends AbstractController
         ToolsManager $toolsManager,
         AlertBootstrapInterface $alert,
         DocumentRepository $documentRepository,
+        SearchQueryRunner $searchQueryRunner,
         DebugLogger $debugLogger
     ) {
         $this->debugLogger = $debugLogger;
@@ -137,6 +153,7 @@ class FilterController extends AbstractController
         $this->toolsManager = $toolsManager;
         $this->alert = $alert;
         $this->documentRepository = $documentRepository;
+        $this->searchQueryRunner = $searchQueryRunner;
 
         // Init parameters
         $configRepository = $this->entityManager->getRepository(Config::class);
@@ -334,22 +351,31 @@ class FilterController extends AbstractController
                 if ($request->query->has('source_id')) {
                     $data['source_id'] = $request->query->get('source_id');
                 }
-                $searchParameters = $this->prepareSearch($data, $page, $limit);
-                $totalCount = $searchParameters['total'];
-                $limit = $searchParameters['limit'];
-
-                $perPage = (int) ($this->params['pager'] ?? 25);
-                $lastPage = max(1, (int) ceil($totalCount / $perPage));
-                if ($page > $lastPage) {
-                    $page = $lastPage;
+                try {
+                    $this->searchQueryRunner->start();
                     $searchParameters = $this->prepareSearch($data, $page, $limit);
+                    $totalCount = $searchParameters['total'];
+                    $limit = $searchParameters['limit'];
+
+                    $perPage = (int) ($this->params['pager'] ?? 25);
+                    $lastPage = max(1, (int) ceil($totalCount / $perPage));
+                    if ($page > $lastPage) {
+                        $page = $lastPage;
+                        $searchParameters = $this->prepareSearch($data, $page, $limit);
+                    }
+
+                    $documents = $searchParameters['documents'];
+                    $page = $searchParameters['page'];
+
+                    // Pre-generate URLs before pagination (avoids 2000+ path() calls in Twig)
+                    $documents = $this->addDocumentUrls($documents);
+                } catch (SearchTimeoutException $e) {
+                    $this->logger->warning('Document search: '.$e->getMessage());
+                    $this->addFlash('filter.document.warning', $this->translator->trans('list_flux.search_timeout'));
+                    $documents = [];
+                    $totalCount = 0;
+                    $page = 1;
                 }
-
-                $documents = $searchParameters['documents'];
-                $page = $searchParameters['page'];
-
-                // Pre-generate URLs before pagination (avoids 2000+ path() calls in Twig)
-                $documents = $this->addDocumentUrls($documents);
             }
 
             try {
@@ -827,19 +853,10 @@ class FilterController extends AbstractController
             $where .= " AND document.source_id LIKE :source_id ";
         }
 
-        // sort_field
-        if (!empty($data['sort_field'])) {
-            $orderBy = " ORDER BY ".$data['sort_field'];
-        } else {
-            $orderBy = " ORDER BY document.date_created";
-        }
-
-        // sort_order
-        if (!empty($data['sort_order'])) {
-            $orderBy .= " ".$data['sort_order'];
-        } else {
-            $orderBy .= " DESC";
-        }
+        // Only known fields are allowed because the sort can't be sent as a query parameter
+        $sortField = self::SORT_FIELDS[$data['sort_field'] ?? ''] ?? 'document.date_created';
+        $sortOrder = 'ASC' === strtoupper($data['sort_order'] ?? '') ? 'ASC' : 'DESC';
+        $orderBy = ' ORDER BY '.$sortField.' '.$sortOrder;
 
         // Calculate pagination offset
         $perPage = $this->params['pager'] ?? 25;
@@ -872,28 +889,28 @@ class FilterController extends AbstractController
             $orderBy
             ." LIMIT ". $perPage . " OFFSET " . $offset;
 
-        $stmt = $this->entityManager->getConnection()->prepare($query);
         // Add parameters to the query
+        $params = [];
         // Source content
         if (!empty($data['source_content'])) {
-            $stmt->bindValue(':source_content', "%".$data['source_content']."%");
+            $params['source_content'] = "%".$data['source_content']."%";
         }
         // Target content
         if (!empty($data['target_content'])) {
-            $stmt->bindValue(':target_content', "%".$data['target_content']."%");
+            $params['target_content'] = "%".$data['target_content']."%";
         }
         // Date modified start
         if (!empty($data['date_modif_start'])) {
-            $stmt->bindValue(':dateModifiedStart', str_replace(',','',$data['date_modif_start']));
+            $params['dateModifiedStart'] = str_replace(',','',$data['date_modif_start']);
         }
         // Date modified end
         if (!empty($data['date_modif_end'])) {
-            $stmt->bindValue(':dateModifiedEnd', $data['date_modif_end']);
+            $params['dateModifiedEnd'] = $data['date_modif_end'];
         }
 
         // Reference
         if (!empty($data['reference'])) {
-            $stmt->bindValue(':reference', $data['reference']);
+            $params['reference'] = $data['reference'];
         }
 
         // Rule
@@ -901,109 +918,68 @@ class FilterController extends AbstractController
                 !empty($data['rule'])
              || !empty($data['customWhere']['rule'])
          ) {
-            $stmt->bindValue(':ruleId', $singleRuleId);
+            $params['ruleId'] = $singleRuleId;
         }
         // Status
         if (!empty($data['status'])) {
-            $stmt->bindValue(':status', $data['status']);
+            $params['status'] = $data['status'];
         }
         // Module source
         if (!empty($data['module_source'])) {
-            $stmt->bindValue(':module_source', $data['module_source']);
+            $params['module_source'] = $data['module_source'];
         }
         // Module target
         if (!empty($data['module_target'])) {
-            $stmt->bindValue(':module_target', $data['module_target']);
+            $params['module_target'] = $data['module_target'];
         }
         // customWhere can have several status (open and error from the error dashlet in the home page)
         if (!empty($data['customWhere']['gblstatus'])) {
             $i = 0;
             foreach($data['customWhere']['gblstatus'] as $globalStatusIndex => $gblstatus) {
-                $stmt->bindValue(':gblstatus'.$i, $gblstatus);
+                $params['gblstatus'.$i] = $gblstatus;
                 $i++;
             }
         } elseif (!empty($data['gblstatus'])) {
-            $stmt->bindValue(':gblstatus', $data['gblstatus']);
+            $params['gblstatus'] = $data['gblstatus'];
         }
         // Type
         if (!empty($data['type'])) {
-            $stmt->bindValue(':type', $data['type']);
+            $params['type'] = $data['type'];
         }
         // Target id
         if (!empty($data['target_id'])) {
-            $stmt->bindValue(':target_id', $data['target_id']);
+            $params['target_id'] = $data['target_id'];
         }
         // Source id
         if (!empty($data['source_id'])) {
-            $stmt->bindValue(':source_id', $data['source_id']);
+            $params['source_id'] = $data['source_id'];
         }
         // Run the query and get the results
-        $results = $stmt->executeQuery()->fetchAllAssociative();
+        $results = $this->searchQueryRunner->fetchAllAssociative($query, $params);
+        $nbResults = count($results);
 
-        $countQuery = "
-            SELECT COUNT(" . ($join ? "DISTINCT document.id" : "*") . ") as total
-            FROM document
-                INNER JOIN rule
-                    ON document.rule_id = rule.id "
-                . $join .
-            " WHERE
-                    document.deleted = 0 "
-                    .$where;
-
-        $countStmt = $this->entityManager->getConnection()->prepare($countQuery);
-
-        // Bind the same parameters for count query (only if we have filters)
-        if (!empty($where) || !empty($join)) {
-            if (!empty($data['source_content'])) {
-                $countStmt->bindValue(':source_content', "%".$data['source_content']."%");
-            }
-            if (!empty($data['target_content'])) {
-                $countStmt->bindValue(':target_content', "%".$data['target_content']."%");
-            }
-            if (!empty($data['date_modif_start'])) {
-                $countStmt->bindValue(':dateModifiedStart', str_replace(',','',$data['date_modif_start']));
-            }
-            if (!empty($data['date_modif_end'])) {
-                $countStmt->bindValue(':dateModifiedEnd', $data['date_modif_end']);
-            }
-            if (!empty($data['reference'])) {
-                $countStmt->bindValue(':reference', $data['reference']);
-            }
-            if (!empty($data['rule']) || !empty($data['customWhere']['rule'])) {
-                $countStmt->bindValue(':ruleId', $singleRuleId);
-            }
-            if (!empty($data['status'])) {
-                $countStmt->bindValue(':status', $data['status']);
-            }
-            if (!empty($data['module_source'])) {
-                $countStmt->bindValue(':module_source', $data['module_source']);
-            }
-            if (!empty($data['module_target'])) {
-                $countStmt->bindValue(':module_target', $data['module_target']);
-            }
-            if (!empty($data['customWhere']['gblstatus'])) {
-                $i = 0;
-                foreach($data['customWhere']['gblstatus'] as $gblstatus) {
-                    $countStmt->bindValue(':gblstatus'.$i, $gblstatus);
-                    $i++;
-                }
-            } elseif (!empty($data['gblstatus'])) {
-                $countStmt->bindValue(':gblstatus', $data['gblstatus']);
-            }
-            if (!empty($data['type'])) {
-                $countStmt->bindValue(':type', $data['type']);
-            }
-            if (!empty($data['target_id'])) {
-                $countStmt->bindValue(':target_id', $data['target_id']);
-            }
-            if (!empty($data['source_id'])) {
-                $countStmt->bindValue(':source_id', $data['source_id']);
-            }
+        if ($nbResults < $perPage && ($nbResults > 0 || 1 === (int) $page)) {
+            // Last page: the total is already known, no need to run the search a second time
+            $totalCount = $offset + $nbResults;
+        } else {
+            // Stop counting when the limit is reached, a higher total is never displayed
+            $countQuery = "
+                SELECT COUNT(*) AS total
+                FROM (
+                    SELECT " . ($join ? "DISTINCT " : "") . "document.id
+                    FROM document
+                        INNER JOIN rule
+                            ON document.rule_id = rule.id "
+                        . $join .
+                    " WHERE
+                            document.deleted = 0 "
+                            .$where
+                            .((int) $limit > 0 ? " LIMIT ".(int) $limit : "")."
+                ) limited_documents";
+            $totalCount = (int) $this->searchQueryRunner->fetchAllAssociative($countQuery, $params)[0]['total'];
         }
 
-        $totalCount = $countStmt->executeQuery()->fetchAssociative()['total'];
-
-        if (!empty($limit) && (int) $totalCount > (int) $limit) {
+        if (!empty($limit) && $totalCount > (int) $limit) {
             $totalCount = (int) $limit;
         }
 

@@ -64,12 +64,17 @@ class SettingsManager {
                 const config = configResponse.data.config;
                 const rowsPerPage = document.getElementById('rows-per-page');
                 const maximumResults = document.getElementById('maximum-results');
+                const searchTimeout = document.getElementById('search-timeout');
 
                 if (rowsPerPage) {
                     rowsPerPage.value = config.pager || '20';
                 }
                 if (maximumResults) {
                     maximumResults.value = config.search_limit || '1000';
+                }
+                if (searchTimeout) {
+                    // 0 is a valid value (no limit)
+                    searchTimeout.value = config.search_timeout ?? '20';
                 }
             }
         } catch (error) {
@@ -149,11 +154,13 @@ class SettingsManager {
     async saveTableSettings() {
         const rowsPerPage = document.getElementById('rows-per-page').value;
         const maximumResults = document.getElementById('maximum-results').value;
+        const searchTimeout = document.getElementById('search-timeout').value;
 
         try {
             const response = await axios.post(this.apiEndpoints.updateConfig, {
                 rowsPerPage: rowsPerPage,
-                maximumResults: maximumResults
+                maximumResults: maximumResults,
+                searchTimeout: searchTimeout
             });
 
             if (response.data.success) {

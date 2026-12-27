@@ -35,6 +35,7 @@
     {{ encore_entry_link_tags('app') }}
 {% endblock %}
 {% block body %}
+	{% include '_notifications.html.twig' with { filter_prefix: 'filter.' } %}
 	<div id="flux" class="row justify-content-center">
 		{{ form_start(form)}}
 		{% if nb > 0 %}

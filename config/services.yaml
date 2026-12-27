@@ -17,6 +17,9 @@ parameters:
   twilio_auth_token: '%env(TWILIO_AUTH_TOKEN)%'
   twilio_phone_number: '%env(TWILIO_PHONE_NUMBER)%'
   brevo_api_key: '%env(default::BREVO_APIKEY)%'
+  # Functions added to the formulas, in addition to the PHP functions (e.g. custom functions). They are not checked:
+  # never add a function giving access to files, system or callbacks.
+  formula_extra_functions: []
 
 services:
   # default configuration for services in *this* file
@@ -69,6 +72,10 @@ services:
     arguments:
       $mailer: '@mailer.mailer'
       $brevoApiKey: '%brevo_api_key%'
+
+  App\Service\Formula\FormulaFunctionPolicy:
+    arguments:
+      $extraFunctions: '%formula_extra_functions%'
 
   App\Doctrine\DebugSqlMiddleware:
     autowire: true
