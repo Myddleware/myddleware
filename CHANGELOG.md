@@ -44,8 +44,36 @@ The files are updated but the database is not, and the failed upgrade task is st
 
 3. Run `php bin/console myddleware:upgrade` again.
 
+### Formulas: check them before the upgrade
+
+The formulas of the rules and the conditions of the workflows are no longer executed as PHP code. They use a dedicated language, which can't access the files, the system or the network of the server.
+
+The upgrade converts the existing formulas and saves the previous ones in the table `formula_backup`. The formulas which can't be converted (e.g. assigning a variable, or calling a function which is not allowed) are not changed: their documents are in error until the formula is corrected.
+
+1. Once the files are updated, display the changes without modifying the database, and look at the formulas marked `MANUAL`:
+
+   ```
+   php bin/console myddleware:convert-formulas --dry-run
+   ```
+
+2. If you use your own PHP functions in the formulas, add them to the parameter `formula_extra_functions` in `config/services.yaml` before the upgrade. They are not checked: never add a function which gives access to the files, the system or callbacks.
+3. If you don't use `myddleware:upgrade` or the Doctrine migrations, convert the formulas with `php bin/console myddleware:convert-formulas`.
+4. Rewrite the `MANUAL` formulas after the upgrade. The most common case is a variable assigned to read a record:
+
+   ```
+   Before: ($data = json_decode(getRecord("6", "Accounts", "name", {account_id}))) ? $data->name : ""
+   After:  getRecord("6", "Accounts", "name", {account_id})?.name ?? ""
+   ```
+
+To put the previous formulas back: `php bin/console myddleware:convert-formulas --restore`.
+
+If you override `DocumentManager::changeFormula()`, it now receives the formula of the rule (`{field}`), not the PHP code (`$field`). The method `isVariableRequested()` has been removed.
+
 ### Added
 
+- Formulas: an invalid formula (syntax, function not allowed, misspelled or unselected field) is refused when it is entered, with the reason, in the rules and in the workflow conditions. The closest field name is suggested. An old formula which isn't modified doesn't prevent the rule from being saved. The syntax is described in the formula editor.
+- Formulas: most PHP functions can be used, e.g. `str_replace` and `preg_replace`, which didn't work before. The functions which give access to the files, the system, the network or the configuration, or which use a callback (e.g. `array_map`), are refused.
+- Formulas: arrays, e.g. `{country} in ["FR", "BE"]`, properties of a record, e.g. `getRecord(...)?.name`, and the function `isEmpty`.
 - Webhooks: Myddleware can receive events sent by an application. The command `myddleware:webhook-url` displays the webhook URL of each compatible connector.
 - Zoom connector (source only).
 - Eventbrite connector: billing, shipping, work and home addresses.
@@ -55,6 +83,7 @@ The files are updated but the database is not, and the failed upgrade task is st
 
 ### Changed
 
+- Formulas: new syntax, e.g. `{firstname} ~ " " ~ {lastname}`. The previous one, `{firstname}." ".{lastname}`, is still accepted. The rule templates use the new syntax.
 - Document data are now stored directly as JSON. Data saved by version 4.4.0-1 are still readable.
 - Salesforce connector: `RecordTypeId` is available as a duplicate field on the module Account.
 - Docker: the Apache module `rewrite` is enabled.
@@ -63,6 +92,7 @@ The files are updated but the database is not, and the failed upgrade task is st
 
 ### Fixed
 
+- Formulas: an invalid formula made the next formulas of the same task fail.
 - Upgrade command: the database update failed because of missing classes.
 - Notification email: the numbers of documents sent, in error, open and cancelled were always 0.
 - Document list and document page: errors caused by the modification date removed in version 4.4.

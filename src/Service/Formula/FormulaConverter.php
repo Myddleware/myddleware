@@ -81,8 +81,17 @@ class FormulaConverter
         $this->parser = (new ParserFactory())->createForHostVersion();
     }
 
+    /**
+     * PHP is tried first, so a formula valid in both languages keeps its PHP meaning.
+     * A formula already written in the new language isn't changed.
+     */
     public function convert(string $formula): FormulaConversionResult
     {
+        // The brackets are changed into parentheses in the PHP formulas, so [{field}] would lose its array
+        if ($this->hasArray($formula) && null === $this->getLanguageError($formula)) {
+            return new FormulaConversionResult(FormulaConversionResult::IDENTICAL, $formula);
+        }
+
         $this->source = $formula;
         $this->message = null;
         try {
@@ -90,7 +99,13 @@ class FormulaConverter
             // The formula generated has to be accepted by the new language
             $this->expressionLanguage->check($converted);
         } catch (\Exception $e) {
-            return new FormulaConversionResult(FormulaConversionResult::MANUAL, null, $e->getMessage());
+            $languageError = $this->getLanguageError($formula);
+            if (null === $languageError) {
+                return new FormulaConversionResult(FormulaConversionResult::IDENTICAL, $formula);
+            }
+
+            // If the formula isn't valid in PHP, it is probably written in the new language: give the error of this language
+            return new FormulaConversionResult(FormulaConversionResult::MANUAL, null, $e->getPrevious() instanceof Error ? $languageError : $e->getMessage());
         }
 
         if ($this->expressionLanguage->isSame($formula, $converted)) {
@@ -99,6 +114,23 @@ class FormulaConverter
         }
 
         return new FormulaConversionResult(FormulaConversionResult::CONVERTED, $converted, $this->message);
+    }
+
+    private function getLanguageError(string $formula): ?string
+    {
+        try {
+            $this->expressionLanguage->check($formula);
+        } catch (\Exception $e) {
+            return $e->getMessage();
+        }
+
+        return null;
+    }
+
+    // Search [ outside the texts
+    private function hasArray(string $formula): bool
+    {
+        return str_contains((string) preg_replace('/"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'/s', '', $formula), '[');
     }
 
     // Use the current formula manager to get exactly the PHP code executed today
@@ -114,7 +146,7 @@ class FormulaConverter
         $formulaManager->generateFormule();
         $code = $formulaManager->execFormule();
         if (false === $code) {
-            throw new FormulaConversionException('Invalid field name, this formula already fails today.');
+            throw new FormulaConversionException('Invalid field name.');
         }
 
         return $code;
@@ -125,7 +157,7 @@ class FormulaConverter
         try {
             $statements = $this->parser->parse('<?php return '.$code.';');
         } catch (Error $e) {
-            throw new FormulaConversionException('PHP syntax error, this formula already fails today: '.$e->getRawMessage());
+            throw new FormulaConversionException('PHP syntax error, this formula already fails today: '.$e->getRawMessage(), 0, $e);
         }
         // Ignore the empty statement when the formula ends with a semicolon
         $statements = array_values(array_filter($statements ?? [], static fn (Node $node): bool => !$node instanceof Node\Stmt\Nop));
@@ -385,9 +417,12 @@ class FormulaConverter
     // The expression language reads the strings with stripcslashes and replaces the real line breaks by spaces
     private function quote(string $value): string
     {
-        return '"'.strtr($value, [
+        $value = strtr($value, [
             '\\' => '\\\\', '"' => '\\"', "\n" => '\\n', "\r" => '\\r', "\t" => '\\t', "\v" => '\\v', "\f" => '\\f', "\0" => '\\000',
-        ]).'"';
+        ]);
+
+        // "$name" would be read as a variable if the formula was read as PHP
+        return '"'.preg_replace('/\$(?=[a-zA-Z_\x80-\xff{])/', '\\\\$', $value).'"';
     }
 
     private function getRefusalReason(Node $node): string

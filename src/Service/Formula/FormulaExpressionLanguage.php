@@ -5,6 +5,11 @@ namespace App\Service\Formula;
 use App\Manager\FormulaFunctionManager;
 use Symfony\Component\ExpressionLanguage\ExpressionFunction;
 use Symfony\Component\ExpressionLanguage\ExpressionLanguage;
+use Symfony\Component\ExpressionLanguage\Node\FunctionNode;
+use Symfony\Component\ExpressionLanguage\Node\GetAttrNode;
+use Symfony\Component\ExpressionLanguage\Node\NameNode;
+use Symfony\Component\ExpressionLanguage\Node\Node;
+use Symfony\Component\ExpressionLanguage\SyntaxError;
 
 /**
  * Language of the Myddleware formulas. The fields are written {field}, like in the PHP formulas.
@@ -16,6 +21,9 @@ class FormulaExpressionLanguage extends ExpressionLanguage
 
     // Everything between quotes is skipped, then {field} is searched. A hash ({"key": value}) always contains a colon.
     private const FIELD_PATTERN = '/(?:"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\')(*SKIP)(*FAIL)|\{\s*([\p{L}\p{N}_.¿]+)\s*\}/su';
+
+    /** @var array<string, mixed[]> First arguments of the context functions, during the execution of a formula */
+    private array $context = [];
 
     public function __construct(
         private FormulaFunctionPolicy $functionPolicy,
@@ -37,7 +45,13 @@ class FormulaExpressionLanguage extends ExpressionLanguage
         $class = $this->formulaFunctionManager::class;
         foreach ($this->formulaFunctionManager->getNamesFunctions() as $name) {
             if (in_array($name, self::CONTEXT_FUNCTIONS, true)) {
-                $evaluator = static fn () => throw new \LogicException('The function '.$name.' can\'t be executed without the context of a document.');
+                $evaluator = function (array $variables, ...$arguments) use ($class, $name) {
+                    if (!isset($this->context[$name])) {
+                        throw new \LogicException('The function '.$name.' is not available here.');
+                    }
+
+                    return $class::$name(...$this->context[$name], ...$arguments);
+                };
             } else {
                 $evaluator = static fn (array $variables, ...$arguments) => $class::$name(...$arguments);
             }
@@ -48,24 +62,70 @@ class FormulaExpressionLanguage extends ExpressionLanguage
     /**
      * Check the syntax and the functions of a formula.
      *
-     * @throws \Symfony\Component\ExpressionLanguage\SyntaxError
+     * @param bool $withContext false if the functions which need the context of a document (lookup...) aren't available
+     *
+     * @throws FormulaConversionException
      */
-    public function check(string $formula): void
+    public function check(string $formula, bool $withContext = true): void
     {
-        $this->parse($this->prepare($formula), $this->getVariables($formula));
+        try {
+            $nodes = $this->parse($this->prepare($formula), $this->getVariables($formula))->getNodes();
+        } catch (SyntaxError $e) {
+            // The position and the expression are the ones of the prepared formula, they would be confusing
+            $message = preg_replace('/ around position \d+( for expression `.*`)?\./s', '.', $e->getMessage());
+
+            throw new FormulaConversionException(str_replace('"field_', '"', $message), 0, $e);
+        }
+        $this->checkNode($nodes, $withContext);
+    }
+
+    private function checkNode(Node $node, bool $withContext): void
+    {
+        if (!$withContext && $node instanceof FunctionNode && in_array($node->attributes['name'], self::CONTEXT_FUNCTIONS, true)) {
+            throw new FormulaConversionException('The function '.$node->attributes['name'].' is not available here.');
+        }
+        // E.g. {field1}.{field2}: a field is never an object, this is the PHP concatenation
+        if (
+            $node instanceof GetAttrNode
+            && GetAttrNode::ARRAY_CALL !== $node->attributes['type']
+            && $node->nodes['node'] instanceof NameNode
+        ) {
+            throw new FormulaConversionException('A field has no property, use ~ to concatenate two values.');
+        }
+        foreach ($node->nodes as $child) {
+            $this->checkNode($child, $withContext);
+        }
     }
 
     /**
-     * @param array<string, mixed> $fields Field name => value
+     * @param array<string, mixed>   $fields  Field name => value. A field used in the formula but missing here is null.
+     * @param array<string, mixed[]> $context Function name => first arguments. They can't be read by the formula.
      */
-    public function evaluateFormula(string $formula, array $fields): mixed
+    public function evaluateFormula(string $formula, array $fields, array $context = []): mixed
     {
+        // Only the fields used are given, so the formula analysed is the same for all the documents
         $values = [];
-        foreach ($fields as $name => $value) {
-            $values[$this->getVariableName((string) $name)] = $value;
+        foreach ($this->getFields($formula) as $field) {
+            $values[$this->getVariableName($field)] = $fields[$field] ?? null;
         }
 
-        return $this->evaluate($this->prepare($formula), $values);
+        $previousContext = $this->context;
+        $this->context = $context;
+        try {
+            return $this->evaluate($this->prepare($formula), $values);
+        } finally {
+            $this->context = $previousContext;
+        }
+    }
+
+    /**
+     * @return string[] Names of the fields used in the formula
+     */
+    public function getFields(string $formula): array
+    {
+        preg_match_all(self::FIELD_PATTERN, $formula, $matches);
+
+        return array_values(array_unique($matches[1] ?? []));
     }
 
     /**
@@ -101,9 +161,7 @@ class FormulaExpressionLanguage extends ExpressionLanguage
      */
     private function getVariables(string $formula): array
     {
-        preg_match_all(self::FIELD_PATTERN, $formula, $matches);
-
-        return array_values(array_unique(array_map($this->getVariableName(...), $matches[1] ?? [])));
+        return array_map($this->getVariableName(...), $this->getFields($formula));
     }
 
     // The prefix avoids conflicts with the operators and constants of the language (fields named "in", "not", "true"...)

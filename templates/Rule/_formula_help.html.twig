@@ -1,0 +1,36 @@
+{# Syntax of the formulas. Parameter: type = rule (default) or workflow #}
+{% if type|default('rule') == 'workflow' %}
+  {% set examples = {
+    'equal': '{status} == "Send"',
+    'and_or': '{status} == "Send" && ({source_type} == "A" || {attempt} > 1)',
+    'in_list': '{status} == "Send" && {source_country} in ["FR", "BE"]',
+    'empty': '{status} == "Send" && !isEmpty({source_email})',
+  } %}
+{% else %}
+  {% set examples = {
+    'concat': '{firstname} ~ " " ~ {lastname}',
+    'condition': '{status} == "active" ? "1" : "0"',
+    'default_value': '{phone} ?: "No phone"',
+    'and_or': '{status} == "active" && ({country} == "FR" || {country} == "BE") ? "1" : "0"',
+    'in_list': '{country} in ["FR", "BE"] ? "Europe" : "Other"',
+    'empty': 'isEmpty({email}) ? "mdw_no_send_field" : {email}',
+    'php_function': 'str_replace("-", "", {phone})',
+    'array': 'json_encode({"name": {lastname}, "tags": ["a", "b"]})',
+    'property': 'getRecord(4, "Accounts", "name", {account_id})?.name',
+  } %}
+{% endif %}
+<details class="mb-3 small">
+  <summary>{{ 'formula_help.title'|trans }}</summary>
+  <table class="table table-sm mt-2 mb-2">
+    <tbody>
+      {% for key, example in examples %}
+        <tr>
+          <td>{{ ('formula_help.' ~ key)|trans }}</td>
+          <td><code>{{ example }}</code></td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="mb-1">{{ 'formula_help.functions'|trans }}</p>
+  <p class="mb-0">{{ 'formula_help.old_syntax'|trans }}</p>
+</details>

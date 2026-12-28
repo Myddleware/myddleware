@@ -58,6 +58,7 @@
                 <div class="card-body">
                     <div class="row mb-4">
                         {{ form_row(form.condition) }}
+                        {% include 'Rule/_formula_help.html.twig' with { type: 'workflow' } %}
                     </div>
                 </div>
             </div>

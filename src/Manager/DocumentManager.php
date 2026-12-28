@@ -1953,49 +1953,25 @@ class DocumentManager
 			if (empty($source)) {
 				throw new \Exception('Source data are empty. Failed to transform data.' );
 			}
-			// Include variable in the database
-			if (!empty($this->variables)) {
-				foreach($this->variables as $key => $value) {
-					$fieldNameDyn = $key;
-					$$fieldNameDyn = $value;
-				}
-			}
+			// Values available in the formula, starting with the variables of the database
+			$formulaFields = !empty($this->variables) ? $this->variables : [];
             // Manage formula
             if (!empty($ruleField['formula'])) {
                 // Add the myddleware_element_id value if requested
 				if (str_contains($ruleField['source_field_name'],'Myddleware_element_id')) {
 					$source['Myddleware_element_id'] = $source['id'];
 				}
-                // Build variables
+                // Add the source fields
                 $r = explode(';', $ruleField['source_field_name']);
-                if (count($r) > 1) {
-                    foreach ($r as $listFields) {
-                        // We skip my_value because it is a constant
-                        if ('my_value' != $listFields) {
-                            $fieldNameDyn = $listFields; // value : variable name
-							// Replace dot by a string because dot can't be into a variable in php, the formula can't work
-							if (strpos($ruleField['source_field_name'], '.') !== false) {
-								$fieldNameDyn = str_replace('.', '___dot___', $listFields);
-								$ruleField['formula'] = str_replace($listFields, $fieldNameDyn, $ruleField['formula']);
-							}
-                            if (array_key_exists($listFields, $source)) {
-                                $$fieldNameDyn = (array_key_exists($listFields,$source) ? $source[$listFields] : ''); // Dynamic variable (e.g $name = name)
-                            } else {
-                                // Erreur
-                                throw new \Exception('The field '.$listFields.' is unknow in the formula '.$ruleField['formula'].'. ');
-                            }
-                        }
+                foreach ($r as $listFields) {
+                    // We skip my_value because it is a constant
+                    if ('my_value' == $listFields) {
+                        continue;
                     }
-                } else {
-                    // We skip my_value because it is a constante
-                    if ('my_value' != $ruleField['source_field_name']) {
-                        $fieldNameDyn = $ruleField['source_field_name']; // value : variable name
-						// Replace dot by a string because dot can't be into a variable in php, the formula can't work
-						if (strpos($ruleField['source_field_name'], '.') !== false) {
-							$fieldNameDyn = str_replace('.', '___dot___', $ruleField['source_field_name']);
-							$ruleField['formula'] = str_replace($ruleField['source_field_name'], $fieldNameDyn, $ruleField['formula']);
-						}
-                        $$fieldNameDyn = $source[$ruleField['source_field_name']]; // Dynamic variable (e.g $name = name)
+                    if (array_key_exists($listFields, $source)) {
+                        $formulaFields[$listFields] = $source[$listFields];
+                    } elseif (count($r) > 1) {
+                        throw new \Exception('The field '.$listFields.' is unknow in the formula '.$ruleField['formula'].'. ');
                     }
                 }
 				// Replace Document type variable 
@@ -2003,54 +1979,14 @@ class DocumentManager
 					$ruleField['formula'] = str_replace("mdw_document_type", $this->documentType, $ruleField['formula']);
 				}
 				
-                // préparation des variables
-                $this->formulaManager->init($ruleField['formula']); // mise en place de la règle dans la classe
-                $this->formulaManager->generateFormule(); // Genère la nouvelle formule à la forme PhP
+                try {
+                    // Trigger to redefine formula
+                    $formula = $this->changeFormula($ruleField['formula']);
 
-                // Execute formula
-                if ($f = $this->formulaManager->execFormule()) {
-					// Check if variables are requiered for the formula
-					if ($this->isVariableRequested($f)) {
-						$currentRule = $this->unsavedRule ?? $this->ruleId;
-						$connection = $this->connection;
-						$entityManager = $this->entityManager;
-						$solutionManager = $this->solutionManager;
-						$myddlewareUserId = $this->userId;
-						$sourceFieldName = $ruleField['source_field_name'];
-						$docId = $this->id;
-					}
-					
-					// Manage lookup formula by adding parameters
-					if (strpos($f, 'lookup') !== false ) {
-						$f = str_replace('lookup(', 'lookup($entityManager, $connection, $currentRule, $docId, $myddlewareUserId, $sourceFieldName, ', $f);
-					}
-					// Manage getRecord formula by adding parameters
-					if (strpos($f, 'getRecords') !== false ) {
-						$f = str_replace('getRecords(', 'getRecords($entityManager, $connection, $solutionManager, ', $f);
-					} elseif (strpos($f, 'getRecord') !== false ) {
-						$f = str_replace('getRecord(', 'getRecord($entityManager, $connection, $solutionManager, ', $f);
-					}
-                    try {
-                        // Trigger to redefine formula
-                        $f = $this->changeFormula($f);
-						eval('$rFormula = '.$f.';'); // exec
-						if (isset($rFormula)) {
-							return $rFormula;	
-						}
-						// Second check in case isset returns false, we check the variable doesn't exist at all
-						if (array_key_exists('rFormula', get_defined_vars())) {
-							// Return result
-							return $rFormula;
-						} else {
-							throw new \Exception('Invalid formula (failed to retrieve formula) : '.$ruleField['formula']);
-						}
-                    } catch (\Throwable $e) {
-                        throw new \Exception('Failed to execute the formula "'.$ruleField['formula'].';" : '.$e->getMessage());
-                    }
-                } else {
-                    throw new \Exception('Invalid formula (failed to execute) : '.$ruleField['formula']);
+                    return $this->formulaManager->evaluate($formula, $formulaFields, $this->getFormulaContext($ruleField['source_field_name']));
+                } catch (\Throwable $e) {
+                    throw new \Exception('Failed to execute the formula "'.$ruleField['formula'].';" : '.$e->getMessage());
                 }
-                // -- -- -- Gestion des formules
             }
             // Si le champ est envoyé sans transformation
             elseif (isset($source[$ruleField['source_field_name']])) {
@@ -2095,24 +2031,18 @@ class DocumentManager
         }
     }
 
-	// Function to check if a formula require variables
-	protected function isVariableRequested($formula) {
-        $this->debugLogger?->logStart(__CLASS__, __FUNCTION__, ['formula' => $formula]);
-        $__debugReturn = null;
-        try {
-		if (
-				strpos($formula, 'lookup') !== false
-			 or strpos($formula, 'getRecord') !== false
-			 or strpos($formula, 'getRecords') !== false
-		) {
-			return $__debugReturn = true;
-		}
-		return $__debugReturn = false;
-	} finally {
-            $this->debugLogger?->logEnd(__CLASS__, __FUNCTION__, $__debugReturn);
-        }
+    // First arguments of the formula functions which need the context of the document. They aren't visible in the formula.
+    protected function getFormulaContext($sourceFieldName): array
+    {
+        $recordContext = [$this->entityManager, $this->connection, $this->solutionManager];
+
+        return [
+            'lookup' => [$this->entityManager, $this->connection, $this->unsavedRule ?? $this->ruleId, $this->id, $this->userId, $sourceFieldName],
+            'getRecord' => $recordContext,
+            'getRecords' => $recordContext,
+        ];
     }
-	
+
     // Trigger to be able to redefine formula
     protected function changeFormula($f)
     {

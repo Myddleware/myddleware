@@ -26,6 +26,9 @@
 namespace App\Manager;
 
 use App\Service\DebugLogger;
+use App\Service\Formula\FormulaEvaluator;
+use App\Service\Formula\FormulaFunctionPolicy;
+use Psr\Log\LoggerInterface;
 
 class FormulaManager
 {
@@ -33,12 +36,62 @@ class FormulaManager
     public array $parse = [];
     public FormulaFunctionManager $formulaFunctionManager;
     private DebugLogger $debugLogger;
+    private ?FormulaFunctionPolicy $functionPolicy = null;
+    private ?LoggerInterface $logger = null;
+    private ?FormulaEvaluator $evaluator = null;
 
-    public function __construct(FormulaFunctionManager $formulaFunctionManager, DebugLogger $debugLogger)
-    {
+    public function __construct(
+        FormulaFunctionManager $formulaFunctionManager,
+        DebugLogger $debugLogger,
+        ?FormulaFunctionPolicy $functionPolicy = null,
+        ?LoggerInterface $logger = null
+    ) {
+        $this->functionPolicy = $functionPolicy;
+        $this->logger = $logger;
         $this->parse['error'] = 0;
         $this->formulaFunctionManager = $formulaFunctionManager;
         $this->debugLogger = $debugLogger;
+    }
+
+    /**
+     * Execute a formula, without eval.
+     *
+     * @param array<string, mixed>   $fields  Field name => value
+     * @param array<string, mixed[]> $context Function name => first arguments, added by Myddleware (e.g. the connection for lookup)
+     */
+    public function evaluate(string $formula, array $fields, array $context = []): mixed
+    {
+        return $this->getEvaluator()->evaluate($formula, $fields, $context);
+    }
+
+    /**
+     * Check a formula without executing it.
+     *
+     * @param bool $withContext false if the functions which need the context of a document (lookup...) aren't available
+     * @param string[]|null $availableFields Fields which can be used, null to not check them. "history_*" allows all the fields starting with history_
+     *
+     * @return string|null Error message, null if the formula is valid
+     */
+    public function getError(string $formula, bool $withContext = true, ?array $availableFields = null): ?string
+    {
+        try {
+            $this->getEvaluator()->check($formula, $withContext, $availableFields);
+        } catch (\Exception $e) {
+            return $e->getMessage();
+        }
+
+        return null;
+    }
+
+    private function getEvaluator(): FormulaEvaluator
+    {
+        // Created only when a formula is executed, and kept because the formulas analysed are cached
+        return $this->evaluator ??= new FormulaEvaluator(
+            $this,
+            $this->formulaFunctionManager,
+            $this->functionPolicy ?? new FormulaFunctionPolicy(),
+            $this->logger
+        );
     }
 
     public function getNamespace(): string

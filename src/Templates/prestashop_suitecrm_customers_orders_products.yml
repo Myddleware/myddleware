@@ -96,7 +96,7 @@ rules:
         sourceModule: orders
         targetModule: AOS_Quotes
         fields:
-            - { target: name, source: reference, formula: '"Order : ".{reference}' }
+            - { target: name, source: reference, formula: '"Order : " ~ {reference}' }
             - { target: stage, source: current_state, formula: "({current_state}==\"5\"?\"Delivered\":\n    ({current_state}==\"2\"?\"Closed Accepted\":\n        ({current_state}==\"4\"?\"Confirmed\":\n            ({current_state}==\"12\"?\"Closed Accepted\":\n                ({current_state}==\"6\"?\"Closed Dead\":\n                    ({current_state}==\"7\"?\"Closed Dead\":\n                        ({current_state}==\"9\"?\"Closed Accepted\":\n                            \"On Hold\"\n                        )\n                    )\n                )\n            )\n        )\n    )\n)" }
             - { target: description, source: gift_message, formula: null }
             - { target: shipping_amount, source: total_shipping_tax_excl, formula: null }

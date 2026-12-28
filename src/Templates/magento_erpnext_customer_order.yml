@@ -27,7 +27,7 @@ rules:
         sourceModule: customers
         targetModule: Customer
         fields:
-            - { target: customer_name, source: lastname;firstname, formula: '{firstname}." ".{lastname}' }
+            - { target: customer_name, source: lastname;firstname, formula: '{firstname} ~ " " ~ {lastname}' }
             - { target: email_id, source: email, formula: null }
             - { target: customer_type, source: my_value, formula: '"Individual"' }
         params:

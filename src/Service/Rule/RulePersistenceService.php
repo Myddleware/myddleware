@@ -9,6 +9,7 @@ use App\Entity\RuleParam;
 use App\Entity\RuleParamAudit;
 use App\Entity\RuleRelationShip;
 use App\Entity\User;
+use App\Manager\FormulaManager;
 use App\Manager\JobManager;
 use App\Repository\RuleRepository;
 use App\Service\RuleCleanupService;
@@ -19,6 +20,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Exception;
 use InvalidArgumentException;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 class RulePersistenceService
 {
@@ -28,8 +30,74 @@ class RulePersistenceService
         private RuleCleanupService $ruleCleanupService,
         private RuleDuplicateService $ruleDuplicateService,
         private RuleRepository $ruleRepository,
-        private JobManager $jobManager
+        private JobManager $jobManager,
+        private FormulaManager $formulaManager,
+        private TranslatorInterface $translator
     ) {
+    }
+
+    /**
+     * @param string[] $sourceFields Source fields selected for the target field
+     *
+     * @return string|null Error message, null if the formula is valid
+     */
+    public function getFormulaError(string $formula, array $sourceFields): ?string
+    {
+        // Only the selected fields and the variables are available when the formula is executed
+        $variables = $this->connection->fetchFirstColumn('SELECT name FROM variable');
+
+        return $this->formulaManager->getError($formula, true, array_merge($this->cleanSourceFields($sourceFields), $variables));
+    }
+
+    /**
+     * Refuse the formulas which can't be executed. The formulas already saved with the same source fields aren't
+     * checked again, otherwise the other parameters of an old rule couldn't be modified anymore.
+     *
+     * @throws InvalidArgumentException
+     */
+    private function checkFormulas(array $formulas, array $fields, string $ruleId): void
+    {
+        $getKey = function (string $formula, array $sourceFields): string {
+            $sourceFields = $this->cleanSourceFields($sourceFields);
+            sort($sourceFields);
+
+            // The line breaks can be changed by the browser
+            return preg_replace('/\s+/', '', $formula).'|'.implode(';', $sourceFields);
+        };
+        $savedFormulas = [];
+        if ('' !== $ruleId) {
+            $rows = $this->connection->fetchAllAssociative(
+                'SELECT formula, source_field_name FROM rulefield WHERE rule_id = ? AND formula IS NOT NULL',
+                [$ruleId]
+            );
+            foreach ($rows as $row) {
+                $savedFormulas[] = $getKey($row['formula'], [$row['source_field_name']]);
+            }
+        }
+
+        $errors = [];
+        foreach ($formulas as $targetField => $fieldFormulas) {
+            $formula = (string) ($fieldFormulas[0] ?? '');
+            $sourceFields = (array) ($fields[$targetField] ?? []);
+            if ('' === trim($formula) || in_array($getKey($formula, $sourceFields), $savedFormulas, true)) {
+                continue;
+            }
+            $error = $this->getFormulaError($formula, $sourceFields);
+            if (null !== $error) {
+                $errors[] = $targetField.' : '.$error;
+            }
+        }
+        if (!empty($errors)) {
+            throw new InvalidArgumentException($this->translator->trans('create_rule.step5.formula.invalid')."\n".implode("\n", $errors));
+        }
+    }
+
+    // my_value means that there is no source field
+    private function cleanSourceFields(array $sourceFields): array
+    {
+        $sourceFields = array_map('trim', explode(';', implode(';', $sourceFields)));
+
+        return array_values(array_unique(array_diff($sourceFields, ['', 'my_value'])));
     }
 
     /**
@@ -73,6 +141,8 @@ class RulePersistenceService
         if ($name === '' || !$srcConnectorId || !$tgtConnectorId || $srcModule === '' || $tgtModule === '') {
             throw new InvalidArgumentException("Données manquantes pour la sauvegarde de la règle.");
         }
+
+        $this->checkFormulas((array) $rawFormulas, (array) $rawFields, $ruleIdFromRequest);
 
         // 2. Préparation des données techniques
         $ruleId = $isEdit ? $ruleIdFromRequest : substr(uniqid('', true), 0, 13);

@@ -3,8 +3,7 @@
 namespace App\Command;
 
 use App\Service\Formula\FormulaConversionResult;
-use App\Service\Formula\FormulaConverter;
-use Doctrine\DBAL\Connection;
+use App\Service\Formula\FormulaMigrator;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
@@ -15,8 +14,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 class ConvertFormulasCommand extends Command
 {
     public function __construct(
-        private Connection $connection,
-        private FormulaConverter $formulaConverter
+        private FormulaMigrator $formulaMigrator
     ) {
         parent::__construct();
     }
@@ -27,6 +25,7 @@ class ConvertFormulasCommand extends Command
             ->setName('myddleware:convert-formulas')
             ->setDescription('Convert the PHP formulas of the rules and workflows into the formula expression language')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Display the conversions without any change in the database')
+            ->addOption('restore', null, InputOption::VALUE_NONE, 'Put back the PHP formulas saved before the conversion')
             ->addOption('all', null, InputOption::VALUE_NONE, 'Display also the formulas which don\'t change')
         ;
     }
@@ -35,7 +34,17 @@ class ConvertFormulasCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
         if (!$input->getOption('dry-run')) {
-            $io->error('Only the simulation is available for now, please use the option --dry-run.');
+            $write = static fn (string $message) => $io->writeln(OutputFormatter::escape($message));
+            if ($input->getOption('restore')) {
+                $this->formulaMigrator->restore($write);
+            } else {
+                $this->formulaMigrator->migrate($write);
+            }
+
+            return Command::SUCCESS;
+        }
+        if ($input->getOption('restore')) {
+            $io->error('The options --dry-run and --restore can\'t be used together.');
 
             return Command::INVALID;
         }
@@ -45,8 +54,7 @@ class ConvertFormulasCommand extends Command
             FormulaConversionResult::CONVERTED => 0,
             FormulaConversionResult::MANUAL => 0,
         ];
-        foreach ($this->getFormulas() as $row) {
-            $result = $this->formulaConverter->convert($row['formula']);
+        foreach ($this->formulaMigrator->getConversions() as [$row, $result]) {
             ++$totals[$result->status];
             if (
                 FormulaConversionResult::IDENTICAL === $result->status
@@ -58,7 +66,7 @@ class ConvertFormulasCommand extends Command
 
             $color = FormulaConversionResult::MANUAL === $result->status ? 'error' : 'info';
             $io->writeln('<'.$color.'>['.strtoupper($result->status).']</'.$color.'> '.OutputFormatter::escape(
-                $row['type'].' "'.$row['name'].'"'.($row['deleted'] ? ' (deleted)' : '').' - '.$row['detail'].' - id '.$row['id']
+                $this->formulaMigrator->getLabel($row)
             ));
             $io->writeln('  Before : '.OutputFormatter::escape($row['formula']));
             if (null !== $result->formula) {
@@ -78,22 +86,5 @@ class ConvertFormulasCommand extends Command
         $io->note('Simulation only: the database has not been changed.');
 
         return Command::SUCCESS;
-    }
-
-    private function getFormulas(): iterable
-    {
-        yield from $this->connection->iterateAssociative(
-            "SELECT 'Rule' type, rule.id, rule.name, rule.deleted, CONCAT('field ', rulefield.target_field_name) detail, rulefield.formula
-            FROM rulefield
-                INNER JOIN rule ON rule.id = rulefield.rule_id
-            WHERE rulefield.formula IS NOT NULL AND rulefield.formula != ''
-            ORDER BY rule.name, rulefield.id"
-        );
-        yield from $this->connection->iterateAssociative(
-            "SELECT 'Workflow' type, workflow.id, workflow.name, workflow.deleted, 'condition' detail, workflow.`condition` formula
-            FROM workflow
-            WHERE workflow.`condition` != ''
-            ORDER BY workflow.name"
-        );
     }
 }

@@ -1,4 +1,4 @@
-<div class="modal fade" id="mapping-formula" tabindex="-1" aria-labelledby="mappingFormulaLabel" aria-hidden="true" data-module-fields-url="{{ path('regle_module_fields') }}">
+<div class="modal fade" id="mapping-formula" tabindex="-1" aria-labelledby="mappingFormulaLabel" aria-hidden="true" data-module-fields-url="{{ path('regle_module_fields') }}" data-check-url="{{ path('regle_formula') }}">
   <div class="modal-dialog modal-lg">
     <div class="modal-content">
       <div class="modal-header">
@@ -108,10 +108,12 @@
         
         <div class="step5-formula">
           <p class="mb-2">{{ 'create_rule.step5.formula.formula'|trans }}</p>
+          {% include 'Rule/_formula_help.html.twig' %}
 
           <div class="row">
             <div>
               <textarea id="area_insert" class="form-control" rows="8"></textarea>
+              <div id="formula-error" class="alert alert-danger mt-2 mb-0 d-none" role="alert" data-title="{{ 'create_rule.step5.formula.invalid'|trans }}" data-check-failed="{{ 'create_rule.step5.formula.check_failed'|trans }}"></div>
             </div>
           </div>
         </div>
@@ -150,7 +152,7 @@
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
           {{ 'create_rule.step5.formula.close'|trans }}
         </button>
-        <button type="button" class="btn btn-primary" id="mapping-formula-save" data-bs-dismiss="modal">
+        <button type="button" class="btn btn-primary" id="mapping-formula-save">
           {{ 'create_rule.step5.formula.save'|trans }}
         </button>
       </div>

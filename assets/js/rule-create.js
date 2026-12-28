@@ -1504,20 +1504,59 @@ $(function () {
     UI_WIZ.param.val('');
   });
 
-  // Saves the formula into the hidden field of the mapping row
-  $('#mapping-formula-save').on('click', function () {
+  const showFormulaError = (message) => {
+    const box = document.getElementById('formula-error');
+    if (!box) return;
+    box.textContent = message || '';
+    box.classList.toggle('d-none', !message);
+  };
+
+  // Returns the error message, or an empty string if the formula is valid
+  const checkFormula = async (modal, formula) => {
+    if (!formula) return '';
+    const box = document.getElementById('formula-error');
+    try {
+      const body = new FormData();
+      body.append('formula', formula);
+      // Only the selected fields can be used in the formula
+      document.querySelectorAll('#formula-selected-fields .badge-formula').forEach(b => body.append('fields[]', b.dataset.field));
+      const res = await fetch(modal.dataset.checkUrl, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      return json.ok ? '' : `${box.dataset.title} ${json.error}`;
+    } catch (e) {
+      console.error('Formula check:', e);
+      return box.dataset.checkFailed;
+    }
+  };
+
+  $('#area_insert').on('input', () => showFormulaError(''));
+  $('#mapping-formula').on('show.bs.modal', () => showFormulaError(''));
+
+  // Checks the formula, then saves it into the hidden field of the mapping row
+  $('#mapping-formula-save').on('click', async function () {
     const modal = document.getElementById('mapping-formula');
     const id = modal.dataset.currentRowId;
     const inputId = modal.dataset.currentFormulaInputId;
-    if (!id || !inputId) return;
+    const closeModal = () => modal.querySelector('[data-bs-dismiss="modal"]').click();
+    if (!id || !inputId) return closeModal();
+
+    const val = $('#area_insert').val().trim();
+    this.disabled = true;
+    const error = await checkFormula(modal, val);
+    this.disabled = false;
+    // The modal has been closed or opened for another field during the check
+    if (!modal.classList.contains('show') || modal.dataset.currentFormulaInputId !== inputId) return;
+    if (error) return showFormulaError(error);
+
     const tr = document.querySelector(`tr[data-row-id="${id}"]`);
     if (tr) {
-      const val = $('#area_insert').val().trim();
       document.getElementById(inputId).value = val;
       const slot = tr.querySelector('.formula-slot');
       slot.textContent = val;
       slot.classList.toggle('is-empty', !val);
     }
+    closeModal();
   });
     $('#mapping-formula').on('hidden.bs.modal', function () {
       UI_WIZ.tooltip.hide();
@@ -1626,12 +1665,12 @@ $(document).ready(function() {
         try {
             const res = await fetch(url, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: fd });
             const text = await res.text();
-            if (!res.ok) throw new Error(text);
-            
+
             let json;
             try { json = JSON.parse(text); } catch(e) { throw new Error(text); }
 
             if (json.error) throw new Error(json.error);
+            if (!res.ok) throw new Error(text);
             if (json.redirect) window.location.assign(json.redirect);
             else alert('Rule saved.');
         } catch (e) {

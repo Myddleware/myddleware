@@ -517,9 +517,10 @@ class RuleController extends AbstractController
         $this->debugLogger->logStart(__CLASS__, __FUNCTION__, ['request' => $request]);
         $__debugReturn = null;
         try {
-        $this->formuleManager->init($request->request->get('formula'));
-        $this->formuleManager->generateFormule();
-        return $__debugReturn = new JsonResponse($this->formuleManager->parse['error']);
+        $formula = trim((string) $request->request->get('formula'));
+        $error = '' === $formula ? null : $this->rulePersistenceService->getFormulaError($formula, $request->request->all('fields'));
+
+        return $__debugReturn = new JsonResponse(['ok' => null === $error, 'error' => $error]);
         } finally {
             $this->debugLogger->logEnd(__CLASS__, __FUNCTION__, $__debugReturn);
         }

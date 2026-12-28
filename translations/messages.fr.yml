@@ -178,6 +178,8 @@ create_rule:
             selected_field: Champs sélectionnés
             fonctionw: Fonction Wizard
             formula: Formule
+            invalid: "La formule est invalide :"
+            check_failed: "La formule n'a pas pu être contrôlée. Veuillez réessayer."
             close: Fermer
             save: Confirmer
 
@@ -791,6 +793,21 @@ view_account:
     confirm:
         empty_logs: Êtes-vous sûr de vouloir vider le fichier de logs ? Cette action est irréversible.
 
+formula_help:
+    title: Syntaxe des formules
+    concat: Concaténer des valeurs
+    equal: Comparer une valeur
+    condition: Condition
+    default_value: Valeur par défaut si vide
+    and_or: Et / ou
+    in_list: Valeur dans une liste
+    empty: Valeur vide
+    php_function: Fonction PHP
+    array: Tableau et JSON
+    property: "Propriété d'un enregistrement"
+    functions: "La plupart des fonctions PHP sont utilisables, sauf celles qui donnent accès aux fichiers, au système, au réseau ou à la configuration."
+    old_syntax: "L'ancienne syntaxe, avec un point pour concaténer, est toujours acceptée."
+
 function:
     all: Toutes
     category:
@@ -807,7 +824,7 @@ function:
             upper:  "Met tous les caractères en majuscules. Exemple: upper('Hello World') retourne 'HELLO WORLD'"
             substr:  "Retourne un segment de chaîne. Exemple: substr('Hello World', 0, 5) retourne 'Hello'"
             striptags:  "Supprime les balises HTML et PHP d'une chaîne. Exemple: striptags('<p>Hello</p>') retourne 'Hello'"
-            changeValue:  "Remplace la valeur de $var par la valeur correspondante du tableau $arrayKeyToValue. Exemple: changeValue({FIELD}, '('active':'1', 'inactive':'0')') convertit 'active' en '1'"
+            changeValue:  "Remplace la valeur de $var par la valeur correspondante du tableau $arrayKeyToValue. Exemple: changeValue({FIELD}, \"('active':'1','inactive':'0')\") convertit 'active' en '1'"
             htmlEntityDecode:  "Convertit toutes les entités HTML en caractères normaux. Exemple: htmlEntityDecode('&amp;') retourne '&'"
             replace:  "Remplace toutes les occurrences dans une chaîne. Exemple: replace('world', 'there', 'Hello world') retourne 'Hello there'"
             utf8encode:  "Encode une chaîne ISO-8859-1 en UTF-8. Exemple: utf8encode('Hello') convertit en UTF-8"
@@ -815,20 +832,20 @@ function:
             htmlentities:  "Convertit les caractères spéciaux en entités HTML. Exemple: htmlentities('<') retourne '&lt;'"
             htmlspecialchars:  "Convertit les caractères spéciaux en entités HTML tout en conservant les entités HTML déjà encodées. Exemple: htmlspecialchars('A & B') retourne 'A &amp; B'"
             strlen:  "Retourne la longueur d'une chaîne. Exemple: strlen('Hello') retourne 5"
-            urlencode:  "Encode une chaîne pour l'utilisation dans une URL. Exemple: urlencode('Hello World') retourne 'Hello%20World'"
+            urlencode:  "Encode une chaîne pour l'utilisation dans une URL. Exemple: urlencode('Hello World') retourne 'Hello+World'"
             chr:  "Retourne un caractère à partir de son code ASCII. Exemple: chr(65) retourne 'A'"
-            json_decode:  "Décode une chaîne JSON en une valeur PHP. Exemple: json_decode('{\"name\":\"John\"}') retourne un objet avec la propriété 'name'"
-            json_encode:  "Retourne la représentation JSON d'une valeur. Exemple: json_encode(['name' => 'John']) retourne '{\"name\":\"John\"}'"
-            getValueFromArray:  "Retourne une valeur d'un tableau en utilisant une clé. Exemple: getValueFromArray('name', '{\"name\":\"John\"}') retourne 'John'"
+            json_decode:  "Décode une chaîne JSON. Exemple: json_decode('{\"name\":\"John\"}')?.name retourne 'John'"
+            json_encode:  "Retourne la représentation JSON d'une valeur. Exemple: json_encode({'name': 'John'}) retourne '{\"name\":\"John\"}'"
+            getValueFromArray:  "Retourne une valeur d'un tableau en utilisant une clé. Exemple: getValueFromArray('name', {'name': 'John'}) retourne 'John'"
             lookup: "C'est ce que nous utilisons maintenant à la place de la relation de règle. Vous obtenez une certaine valeur d'un champ qui appartient à une autre règle. Exemple: lookup({name}, '677f9171e6851') retourne la valeur du champ name d'un document produit par la règle qui a un id de 677f9171e6851"
         mathematical:
             round:  "Arrondit un nombre flottant à une précision spécifiée. Exemple: round(3.14159, 2) retourne 3.14"
             ceil:  "Retourne le plus petit entier supérieur ou égal à un nombre. Exemple: ceil(3.14) retourne 4"
             abs:  "Retourne la valeur absolue d'un nombre. Exemple: abs(-5) retourne 5"
         date:
-            date:  "Définit une date/heure (date et heure courante). Exemple: date() retourne la date et l'heure courante"
-            microtime:  "Retourne le timestamp Unix actuel avec les microsecondes. Exemple: microtime() retourne le timestamp Unix actuel avec les microsecondes, tel que 1717536000.123456"
-            changeTimeZone:  "Change le fuseau horaire de la date précédente. Exemple: changeTimeZone('2024-01-01', 'Europe/Paris', 'America/New_York') retourne '2024-01-01 00:00:00'"
+            date:  "Définit une date/heure (date et heure courante). Exemple: date('Y-m-d H:i:s') retourne la date et l'heure courante"
+            microtime:  "Retourne le timestamp Unix actuel avec les microsecondes. Exemple: microtime(true) retourne le timestamp Unix actuel avec les microsecondes, tel que 1717536000.123456"
+            changeTimeZone:  "Change le fuseau horaire de la date précédente. Exemple: changeTimeZone('2024-01-01', 'Europe/Paris', 'America/New_York') retourne '2023-12-31 18:00:00'"
             changeFormatDate:  "Convertit la date précédente dans le format spécifié. Exemple: changeFormatDate('2024-01-01', 'Y-m-d', 'Y/m/d') retourne '2024/01/01'"
         constant:
             mdw_no_send_field: Ne pas envoyer le champ
@@ -1473,7 +1490,7 @@ rule_execute_by_id:
 new_workflow_view:
     save: Enregistrer
     created_successfully: Workflow créé avec succès.
-    condition_error: La condition est incomplète ou vide.
+    condition_error: La condition est incomplète, vide ou invalide.
 
 delete_workflow_view:
     deleted_successfully: Workflow supprimé avec succès.

@@ -9,7 +9,7 @@ rules:
         sourceModule: orders
         targetModule: ProductBundles
         fields:
-            - { target: name, source: reference, formula: '"Prestashop order ".{reference}' }
+            - { target: name, source: reference, formula: '"Prestashop order " ~ {reference}' }
             - { target: shipping, source: total_shipping_tax_incl, formula: null }
             - { target: shipping_usdollar, source: total_shipping_tax_incl, formula: null }
             - { target: subtotal, source: total_paid_tax_excl;total_shipping_tax_excl, formula: '{total_paid_tax_excl}-{total_shipping_tax_excl}' }
@@ -31,7 +31,7 @@ rules:
         sourceModule: customers
         targetModule: Accounts
         fields:
-            - { target: name, source: company;lastname;firstname, formula: '({company} != "" ? {company} : {firstname}." ".{lastname})' }
+            - { target: name, source: company;lastname;firstname, formula: '{company} != "" ? {company} : {firstname} ~ " " ~ {lastname}' }
             - { target: description, source: note, formula: null }
             - { target: email1, source: email, formula: null }
             - { target: sic_code, source: siret, formula: null }

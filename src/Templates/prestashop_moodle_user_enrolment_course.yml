@@ -12,7 +12,7 @@ rules:
             - { target: email, source: email, formula: null }
             - { target: firstname, source: firstname, formula: null }
             - { target: lastname, source: lastname, formula: null }
-            - { target: username, source: firstname;lastname, formula: 'lower({firstname}.{lastname})' }
+            - { target: username, source: firstname;lastname, formula: 'lower({firstname} ~ {lastname})' }
             - { target: createpassword, source: my_value, formula: '"1"' }
         params:
             - { name: delete, value: '60' }

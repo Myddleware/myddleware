@@ -46,6 +46,20 @@ class FormulaConverterTest extends TestCase
         self::assertSame($this->evaluatePhp($formula), $this->language->evaluateFormula($result->formula, self::FIELDS), $result->formula);
     }
 
+    /**
+     * A converted formula can be read again by the converter (execution, second migration) without any change.
+     *
+     * @dataProvider provideEquivalentFormulas
+     */
+    public function testConvertedFormulaIsStable(string $formula): void
+    {
+        $converted = (string) $this->converter->convert($formula)->formula;
+        $result = $this->converter->convert($converted);
+
+        self::assertSame(FormulaConversionResult::IDENTICAL, $result->status, $converted.' => '.$result->formula);
+        self::assertSame($converted, $result->formula);
+    }
+
     public static function provideEquivalentFormulas(): iterable
     {
         $formulas = [
@@ -95,6 +109,12 @@ class FormulaConverterTest extends TestCase
             'changeFormatDate({date}, "Y-m-d H:i:s", "d/m/Y")',
             'changeValue({num}, "(\'7\':\'seven\',\'8\':\'eight\')")',
             '{in}."x"',
+            'json_encode(array({first}))',
+            '\'$first\'',
+            '"\$first costs 5$"',
+            '\'{first}\'',
+            'implode("|", preg_split("/\\D+/", {date}))',
+            'trim({first}).trim({num})',
             'STRREV({first})',
         ];
         foreach ($formulas as $formula) {
@@ -147,11 +167,18 @@ class FormulaConverterTest extends TestCase
             'preg_replace_callback_array(array("/.+/" => "system"), "whoami")',
             'filter_var("whoami", 1024, array("options" => "system"))', 'file_get_contents(".env")', 'getenv("DATABASE_URL")',
             'constant("PHP_OS")', 'include "x.php"', 'new DateTime()', '$this->connection', '($a = 1) ? $a : 2', '"a"; system("whoami")',
-            'App\Kernel::boot()', 'fn() => 1', 'unknown_function(1)', 'UNKNOWN_CONSTANT', '{bad-name}', '{first}.', '"{${system(1)}}"',
+            'App\Kernel::boot()', 'fn() => 1', 'unknown_function(1)', 'UNKNOWN_CONSTANT', '{bad-name}', '{first}.',
         ];
         foreach ($formulas as $formula) {
             yield $formula => [$formula];
         }
+    }
+
+    public function testCodeInTextIsNotExecuted(): void
+    {
+        $formula = '"{${system(1)}}"';
+
+        self::assertSame('{${system(1)}}', $this->language->evaluateFormula((string) $this->converter->convert($formula)->formula, []));
     }
 
     public function testErrorDoesNotAffectTheNextFormula(): void
