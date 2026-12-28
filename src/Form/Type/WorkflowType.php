@@ -140,6 +140,7 @@ class WorkflowType extends AbstractType
                     ],
                     'attr' => [
                         'class' => 'form-control',
+                        'rows' => 8,
                     ],
                 ]);
             $builder->add('submit', SubmitType::class, [

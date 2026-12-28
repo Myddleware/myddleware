@@ -172,7 +172,7 @@ create_rule:
             title: Compose your formula
             selected_field: Selected fields
             fonctionw: Fonction Wizard
-            formula: Formule
+            formula: Formula
             invalid: "The formula is invalid:"
             check_failed: "The formula could not be checked. Please try again."
             close: Close
@@ -803,6 +803,8 @@ formula_help:
     php_function: PHP function
     array: Array and JSON
     property: Property of a record
+    multiline: Several lines with variables
+    if_else: If / else
     functions: "Most PHP functions can be used, except the ones giving access to files, system, network or configuration."
     old_syntax: "The previous syntax, with a dot to concatenate, is still accepted."
 

@@ -805,6 +805,8 @@ formula_help:
     php_function: Fonction PHP
     array: Tableau et JSON
     property: "Propriété d'un enregistrement"
+    multiline: Plusieurs lignes avec variables
+    if_else: Si / sinon
     functions: "La plupart des fonctions PHP sont utilisables, sauf celles qui donnent accès aux fichiers, au système, au réseau ou à la configuration."
     old_syntax: "L'ancienne syntaxe, avec un point pour concaténer, est toujours acceptée."
 

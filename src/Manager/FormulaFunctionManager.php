@@ -364,30 +364,22 @@ class FormulaFunctionManager
 	
 	public static function getRecord($entityManager, $connection, $solutionManager, $connectorId, $module, $fields, $searchValue, $searchField = 'id', $errorIgnore = false)
 	{
+		$query = self::getSearchQuery($searchField, $searchValue, $errorIgnore, 'getRecord');
+		if (null === $query) {
+			return null;
+		}
+		$solution = self::getConnectedSolution($entityManager, $connection, $solutionManager, $connectorId, $errorIgnore, 'getRecord', $module, implode(',', $query));
+		if (null === $solution) {
+			return null;
+		}
 		try {
-			// Connect to the application using the connector
-			$connectionSolution = self::connectionSolution($entityManager, $connection, $solutionManager, $connectorId);
-			if (empty($connectionSolution['connexion_valide'])) {
-				throw new \Exception('getRecord : Failed to connect to the solution to read record '.$module.' with value '.$searchValue.'.');
-			}
 			// Prepare parameters t read the data
 			$read['module'] = $module;
 			$read['fields'] = explode(',',$fields);
 			$read['offset'] = 0;
 			$read['limit'] = 1;
-			// Get all the searchFields and searchValues (we can have several search filter separated by commas)
-			$searchFields = explode(',',$searchField);
-			$searchValues = explode(',',$searchValue);
-			// Error if the number of filters is different than the number od values
-			if (count($searchFields) != count($searchValues)) {
-				throw new \Exception('Number of search fields and search values has to be the same. You have '.count($searchFields).' searchFields and '.count($searchValues).' searchValues.');
-			}
-			// Build the query criteria
-			if (!empty($searchFields)) {
-				foreach($searchFields as $key => $field) {
-					$read['query'][$field] = $searchValues[$key];				
-				}
-			}
+			$searchFields = array_map('strval', array_keys($query));
+			$read['query'] = $query;
 			$read['fields'] = array_unique(array_merge($read['fields'], $searchFields));
 			$read['call_type'] = 'getRecord';
 			$read['ruleParams']['mode'] = '0';
@@ -397,45 +389,35 @@ class FormulaFunctionManager
 			// Not used because query is used but required for some solutions 
 			$read['ruleParams']['fieldDateRef'] = $searchFields[0];
 			// Read data from the solution
-			$data = $connectionSolution['solution']->readData($read);
+			$data = $solution->readData($read);
 			if (empty($data['values'])) {
-				throw new \Exception('getRecord : Failed to find the record with calue '.$searchValue.' in the module '.$module.'.');
+				throw new \Exception('getRecord : Failed to find the record with value '.implode(',', $query).' in the module '.$module.'.');
 			}
 			return (object)(current($data['values']));
         } catch (\Exception $e) {
-            if (!$errorIgnore) {
-				new \Exception('Error searchRelateDocumentByStatus  : '.$e->getMessage().' '.$e->getFile().' Line : ( '.$e->getLine().' )');
-			}
+            // The value stays empty when the record isn't found or can't be read, so the document isn't blocked
         }
 		return null;
 	}
 	
 	public static function getRecords($entityManager, $connection, $solutionManager, $connectorId, $module, $field, $searchValue, $searchField = 'id', $errorIgnore = false)
 	{
+		$query = self::getSearchQuery($searchField, $searchValue, $errorIgnore, 'getRecords');
+		if (null === $query) {
+			return null;
+		}
+		$solution = self::getConnectedSolution($entityManager, $connection, $solutionManager, $connectorId, $errorIgnore, 'getRecords', $module, implode(',', $query));
+		if (null === $solution) {
+			return null;
+		}
 		try {
-			// Connect to the application using the connector
-			$connectionSolution = self::connectionSolution($entityManager, $connection, $solutionManager, $connectorId);
-			if (empty($connectionSolution['connexion_valide'])) {
-				throw new \Exception('getRecord : Failed to connect to the solution to read record '.$module.' with value '.$searchValue.'.');
-			}
 			// Prepare parameters t read the data
 			$read['module'] = $module;
 			$read['fields'] = [$field,'id'];
 			$read['offset'] = 0;
 			$read['limit'] = 1000;
-			// Get all the searchFields and searchValues (we can have several search filter separated by commas)
-			$searchFields = explode(',',$searchField);
-			$searchValues = explode(',',$searchValue);
-			// Error if the number of filters is different than the number od values
-			if (count($searchFields) != count($searchValues)) {
-				throw new \Exception('Number of search fields and search values has to be the same. You have '.count($searchFields).' searchFields and '.count($searchValues).' searchValues.');
-			}
-			// Build the query criteria
-			if (!empty($searchFields)) {
-				foreach($searchFields as $key => $value) {
-					$read['query'][$value] = $searchValues[$key];				
-				}
-			}
+			$searchFields = array_map('strval', array_keys($query));
+			$read['query'] = $query;
 			$read['fields'] = array_unique(array_merge($read['fields'], $searchFields));
 			$read['call_type'] = 'getRecords';
 			$read['ruleParams']['mode'] = '0';
@@ -445,22 +427,57 @@ class FormulaFunctionManager
 			// Not used because query is used but required for some solutions 
 			$read['ruleParams']['fieldDateRef'] = $searchFields[0];
 			// Read data from the solution
-			$data = $connectionSolution['solution']->readData($read);
+			$data = $solution->readData($read);
 			if (empty($data['values'])) {
-				throw new \Exception('getRecord : Failed to find the record with calue '.$searchValue.' in the module '.$module.'.');
+				throw new \Exception('getRecords : Failed to find the record with value '.implode(',', $query).' in the module '.$module.'.');
 			}
 			foreach($data['values'] as $key => $record) {
 				$result[] = $record[$field];
 			}
 			return $result;
         } catch (\Exception $e) {
-            if (!$errorIgnore) {
-				new \Exception('Error searchRelateDocumentByStatus  : '.$e->getMessage().' '.$e->getFile().' Line : ( '.$e->getLine().' )');
-			}
+            // The value stays empty when the record isn't found or can't be read, so the document isn't blocked
         }
 		return null;
 	}
 	
+	// Search criteria of getRecord/getRecords: field => value. Several fields are separated by commas, and so are their values.
+	// The values can also be an array, when they contain commas. Return null only if the errors are ignored
+	private static function getSearchQuery($searchField, $searchValue, $errorIgnore, $function): ?array {
+		$searchFields = explode(',', (string) $searchField);
+		if (is_array($searchValue)) {
+			$searchValues = array_values($searchValue);
+		} else {
+			// With only one field, a comma belongs to the value (e.g. "Smith, John")
+			$searchValues = 1 === count($searchFields) ? [(string) $searchValue] : explode(',', (string) $searchValue);
+		}
+		if (count($searchFields) !== count($searchValues)) {
+			if ($errorIgnore) {
+				return null;
+			}
+			throw new \Exception($function.' : Number of search fields and search values has to be the same. You have '.count($searchFields).' search fields and '.count($searchValues).' search values. If a value contains a comma, use an array: ["value 1", "value 2"].');
+		}
+		return array_combine($searchFields, $searchValues);
+	}
+
+	// Solution connected for getRecord/getRecords. A failed connection is an error, otherwise an empty value would be sent to the target.
+	// Return null only if the errors are ignored
+	private static function getConnectedSolution($entityManager, $connection, $solutionManager, $connectorId, $errorIgnore, $function, $module, $searchValue) {
+		try {
+			$connectionSolution = self::connectionSolution($entityManager, $connection, $solutionManager, $connectorId);
+			if (!empty($connectionSolution['connexion_valide'])) {
+				return $connectionSolution['solution'];
+			}
+			$error = $connectionSolution['error'];
+		} catch (\Throwable $e) {
+			$error = $e->getMessage();
+		}
+		if ($errorIgnore) {
+			return null;
+		}
+		throw new \Exception($function.' : Failed to connect to the connector '.$connectorId.' to read the module '.$module.' with the value '.$searchValue.'. '.$error);
+	}
+
 	// Connect to the source or target application
 	// The connection is kept for each connector, so getRecord/getRecords don't login for each document
 	private static function connectionSolution($entityManager, $connection, $solutionManager, $connectorId) {
@@ -485,6 +502,9 @@ class FormulaFunctionManager
 			$stmt->bindValue(":connId", $connectorId);
 			$result = $stmt->executeQuery();
             $r = $result->fetchAssociative();
+			if (empty($r)) {
+				throw new \Exception('The connector '.$connectorId.' does not exist.');
+			}
 			$solutionName = $r['name'];
 		
  			// Get params connection
@@ -513,7 +533,7 @@ class FormulaFunctionManager
 			if ($c) {
 				self::$connectedSolutions[$connectorId] = array('solution' => $solution, 'time' => time());
 			}
-			return array('connexion_valide' => $c, 'solution' => $solution);
+			return array('connexion_valide' => $c, 'solution' => $solution, 'error' => (string) ($loginResult['error'] ?? ''));
 		} catch (\Exception $e) {
 			throw new \Exception('Error : '.$e->getMessage().' '.$e->getFile().' Line : ( '.$e->getLine().' )');
 		}	

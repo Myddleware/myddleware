@@ -200,6 +200,21 @@ function buildHighlightedHTML(text, options = {}) {
   return htmlLines.join('\n');
 }
 
+// Indentation of the line containing the brace which is still open at the end of the text, null if there is none
+function getOpenBraceIndent(text) {
+  const open = [];
+  // The texts and the comments are skipped
+  const tokens = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\/\*[\s\S]*?\*\/|(?:\/\/|#)[^\r\n]*|[{}]/g;
+  let match;
+  while ((match = tokens.exec(text)) !== null) {
+    if (match[0] === '{') open.push(match.index);
+    else if (match[0] === '}') open.pop();
+  }
+  if (!open.length) return null;
+  const position = open[open.length - 1];
+  return text.substring(text.lastIndexOf('\n', position - 1) + 1).match(/^[ \t]*/)[0];
+}
+
 function initFormulaEditor(textarea) {
   if (!textarea || textarea.dataset.feInitialized) return null;
   textarea.dataset.feInitialized = '1';
@@ -276,6 +291,19 @@ function initFormulaEditor(textarea) {
       textarea.value = textarea.value.substring(0, start) + insertion + textarea.value.substring(end);
       textarea.selectionStart = textarea.selectionEnd = start + insertion.length;
       update();
+    } else if (e.key === '}') {
+      // At the beginning of a line, align the brace with the line of the opening one
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const textBefore = textarea.value.substring(0, start);
+      const lineStart = textBefore.lastIndexOf('\n') + 1;
+      const indent = getOpenBraceIndent(textBefore.substring(0, lineStart));
+      if (indent === null || textBefore.substring(lineStart).trim() !== '') return;
+      e.preventDefault();
+      textarea.value = textBefore.substring(0, lineStart) + indent + '}' + textarea.value.substring(end);
+      textarea.selectionStart = textarea.selectionEnd = lineStart + indent.length + 1;
+      // The error message is hidden when the formula changes
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
     }
   });
 

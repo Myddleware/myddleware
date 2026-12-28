@@ -122,6 +122,8 @@ composer.phar
 !/migrations/.gitignore
 !/migrations/Version20261116120000.php
 !/migrations/Version20261116130000.php
+!/migrations/Version20261228120000.php
+!/migrations/Version20261228130000.php
 
 ## PHPCSFixer
 .php-cs-fixer.php

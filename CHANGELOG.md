@@ -48,7 +48,7 @@ The files are updated but the database is not, and the failed upgrade task is st
 
 The formulas of the rules and the conditions of the workflows are no longer executed as PHP code. They use a dedicated language, which can't access the files, the system or the network of the server.
 
-The upgrade converts the existing formulas and saves the previous ones in the table `formula_backup`. The formulas which can't be converted (e.g. assigning a variable, or calling a function which is not allowed) are not changed: their documents are in error until the formula is corrected.
+The upgrade converts the existing formulas and saves the previous ones in the table `formula_backup`. The formulas which can't be converted (e.g. assigning a variable inside an expression, or calling a function which is not allowed) are not changed: their documents are in error until the formula is corrected.
 
 1. Once the files are updated, display the changes without modifying the database, and look at the formulas marked `MANUAL`:
 
@@ -69,10 +69,29 @@ To put the previous formulas back: `php bin/console myddleware:convert-formulas 
 
 If you override `DocumentManager::changeFormula()`, it now receives the formula of the rule (`{field}`), not the PHP code (`$field`). The method `isVariableRequested()` has been removed.
 
+### Database migrations
+
+`myddleware:upgrade` runs these two migrations. Both can be run again safely:
+
+- `Version20261228120000`: changes the indexes of the table `document` for the search by creation date. It can be long on a big table, and it can't be reverted.
+- `Version20261228130000`: converts the formulas and saves the previous ones in the table `formula_backup`. Reverting it puts the previous formulas back.
+
+If you don't use `myddleware:upgrade`, run them with `php bin/console doctrine:migrations:migrate`.
+
 ### Added
 
 - Formulas: an invalid formula (syntax, function not allowed, misspelled or unselected field) is refused when it is entered, with the reason, in the rules and in the workflow conditions. The closest field name is suggested. An old formula which isn't modified doesn't prevent the rule from being saved. The syntax is described in the formula editor.
 - Formulas: most PHP functions can be used, e.g. `str_replace` and `preg_replace`, which didn't work before. The functions which give access to the files, the system, the network or the configuration, or which use a callback (e.g. `array_map`), are refused.
+- Formulas: a formula can be written on several lines, with variables, conditions (`if`, `elseif`, `else`), comments and `return`. The simple formulas, without `return`, work as before. Loops are not available.
+
+  ```
+  $account = getRecord("6", "Accounts", "name,country", {account_id});
+  if ($account?.country == "FR") {
+    return $account.name ~ " (France)";
+  }
+  return $account?.name ?? "";
+  ```
+
 - Formulas: arrays, e.g. `{country} in ["FR", "BE"]`, properties of a record, e.g. `getRecord(...)?.name`, and the function `isEmpty`.
 - Webhooks: Myddleware can receive events sent by an application. The command `myddleware:webhook-url` displays the webhook URL of each compatible connector.
 - Zoom connector (source only).
@@ -92,6 +111,9 @@ If you override `DocumentManager::changeFormula()`, it now receives the formula 
 
 ### Fixed
 
+- Formulas: the braces and square brackets in the texts were removed or replaced, e.g. `"a}b"`, `'{"code": 1}'` or the pattern `"/^[0-9]{5}$/"`. Between double quotes, `"{name}"` is replaced by the field in both syntaxes; write `"\{name}"` to display it.
+- Formula functions `getRecord` and `getRecords`: when the connection to the application fails, the document is in error instead of being sent with an empty value. The value is still empty when the record isn't found.
+- Formula functions `getRecord` and `getRecords`: a value containing a comma, e.g. `Smith, John`, was never found. With several search fields, write the values in an array: `getRecord(4, "Contacts", "email", [{name}, {city}], "name,city")`. If the number of fields and values is different, the document is in error.
 - Formulas: an invalid formula made the next formulas of the same task fail.
 - Upgrade command: the database update failed because of missing classes.
 - Notification email: the numbers of documents sent, in error, open and cancelled were always 0.

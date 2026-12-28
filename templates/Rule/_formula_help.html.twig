@@ -5,6 +5,8 @@
     'and_or': '{status} == "Send" && ({source_type} == "A" || {attempt} > 1)',
     'in_list': '{status} == "Send" && {source_country} in ["FR", "BE"]',
     'empty': '{status} == "Send" && !isEmpty({source_email})',
+    'multiline': '$finished = {status} == "Send" || {status} == "No_send";\nreturn $finished && !isEmpty({source_email});',
+    'if_else': 'if ({source_country} == "FR") {\n  return {status} == "Send";\n}\nreturn {status} == "No_send";',
   } %}
 {% else %}
   {% set examples = {
@@ -17,16 +19,19 @@
     'php_function': 'str_replace("-", "", {phone})',
     'array': 'json_encode({"name": {lastname}, "tags": ["a", "b"]})',
     'property': 'getRecord(4, "Accounts", "name", {account_id})?.name',
+    'multiline': '$name = trim({lastname});\nreturn $name ? upper($name) : "Unknown";',
+    'if_else': 'if ({country} == "FR") {\n  return "France";\n} elseif ({country} == "BE") {\n  return "Belgium";\n} else {\n  return "Other";\n}',
   } %}
 {% endif %}
 <details class="mb-3 small">
-  <summary>{{ 'formula_help.title'|trans }}</summary>
+  {# The arrow is hidden by the global styles, revert displays the one of the browser #}
+  <summary class="link-primary" style="list-style: revert">{{ 'formula_help.title'|trans }}</summary>
   <table class="table table-sm mt-2 mb-2">
     <tbody>
       {% for key, example in examples %}
         <tr>
           <td>{{ ('formula_help.' ~ key)|trans }}</td>
-          <td><code>{{ example }}</code></td>
+          <td><code style="white-space: pre-wrap">{{ example }}</code></td>
         </tr>
       {% endfor %}
     </tbody>

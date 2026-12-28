@@ -100,7 +100,8 @@
                         <strong>{{ 'list_workflow.th.condition'| trans | upper }}</strong>
                     </div>
                     <div class="px-3 pb-3">
-                        <div>{{ workflow.condition }}</div>
+                        {# Keep the line breaks: a comment (//) ends with the line #}
+                        <div class="d-inline-block text-start" style="white-space: pre-wrap">{{ workflow.condition }}</div>
                     </div>
                 </div>
             </div>

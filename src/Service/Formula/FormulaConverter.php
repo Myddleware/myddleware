@@ -68,6 +68,10 @@ class FormulaConverter
 
     private const DOT = '___dot___';
 
+    // The formula manager replaces { [ ] by $ ( ), removes } and adds a path before the functions, even in the texts.
+    // These characters are hidden in the texts, behind characters which can't be a part of a PHP variable.
+    private const HIDDEN_CHARACTERS = ['{' => "\x11", '}' => "\x12", '[' => "\x13", ']' => "\x14", '(' => "\x15"];
+
     private Parser $parser;
     private string $source = '';
     private ?string $message = null;
@@ -86,6 +90,43 @@ class FormulaConverter
      * A formula already written in the new language isn't changed.
      */
     public function convert(string $formula): FormulaConversionResult
+    {
+        try {
+            if (null !== FormulaScript::parse($formula)) {
+                // Never executed by the PHP formulas, so there is nothing to convert
+                $this->compile($formula);
+
+                return new FormulaConversionResult(FormulaConversionResult::IDENTICAL, $formula);
+            }
+        } catch (FormulaConversionException $e) {
+            return new FormulaConversionResult(FormulaConversionResult::MANUAL, null, $e->getMessage());
+        }
+
+        return $this->convertExpression($formula);
+    }
+
+    /**
+     * Statements to execute, in the new language. A simple formula is only one return.
+     *
+     * @return array<int, array<string, mixed>> See FormulaScript
+     *
+     * @throws FormulaConversionException
+     */
+    public function compile(string $formula): array
+    {
+        $statements = FormulaScript::parse($formula) ?? [['line' => null, 'variable' => null, 'expression' => $formula]];
+
+        return FormulaScript::map($statements, function (string $expression, ?int $line): string {
+            $result = $this->convertExpression($expression);
+            if (null === $result->formula) {
+                throw null === $line ? new FormulaConversionException($result->message) : FormulaScript::getError($line, $result->message);
+            }
+
+            return $result->formula;
+        });
+    }
+
+    private function convertExpression(string $formula): FormulaConversionResult
     {
         // The brackets are changed into parentheses in the PHP formulas, so [{field}] would lose its array
         if ($this->hasArray($formula) && null === $this->getLanguageError($formula)) {
@@ -136,6 +177,7 @@ class FormulaConverter
     // Use the current formula manager to get exactly the PHP code executed today
     private function getPhpCode(string $formula): string
     {
+        $formula = $this->hideTextBrackets($formula);
         // Same change as in DocumentManager::getTransformValue
         $formula = preg_replace_callback('/\{[^{}]*\}/', static fn (array $match): string => str_replace('.', self::DOT, $match[0]), $formula);
 
@@ -150,6 +192,24 @@ class FormulaConverter
         }
 
         return $code;
+    }
+
+    // Hide the brackets of the texts, except the ones of the fields: "Hello {name}"
+    private function hideTextBrackets(string $formula): string
+    {
+        return (string) preg_replace_callback('/"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'/s', static function (array $text): string {
+            // No field is replaced between single quotes
+            if ('\'' === $text[0][0]) {
+                return strtr($text[0], self::HIDDEN_CHARACTERS);
+            }
+
+            // \{name} is the text {name}, see quote()
+            return preg_replace_callback(
+                '/\\\\(?<text>'.FormulaExpressionLanguage::TEXT_FIELD.')|(?<field>'.FormulaExpressionLanguage::TEXT_FIELD.')|\\\\.|[{}\[\](]/su',
+                static fn (array $match): string => '' !== ($match['field'] ?? '') ? $match[0] : strtr('' !== ($match['text'] ?? '') ? $match['text'] : $match[0], self::HIDDEN_CHARACTERS),
+                $text[0]
+            ) ?? $text[0];
+        }, $formula);
     }
 
     private function parsePhp(string $code): Expr
@@ -417,11 +477,14 @@ class FormulaConverter
     // The expression language reads the strings with stripcslashes and replaces the real line breaks by spaces
     private function quote(string $value): string
     {
+        $value = strtr($value, array_flip(self::HIDDEN_CHARACTERS));
         $value = strtr($value, [
             '\\' => '\\\\', '"' => '\\"', "\n" => '\\n', "\r" => '\\r', "\t" => '\\t', "\v" => '\\v', "\f" => '\\f', "\0" => '\\000',
         ]);
 
-        // "$name" would be read as a variable if the formula was read as PHP
+        // "{name}" and "$name" would be read as a field if the formula was read as PHP
+        $value = preg_replace('/'.FormulaExpressionLanguage::TEXT_FIELD.'/u', '\\\\$0', $value) ?? $value;
+
         return '"'.preg_replace('/\$(?=[a-zA-Z_\x80-\xff{])/', '\\\\$', $value).'"';
     }
 

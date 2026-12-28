@@ -47,9 +47,10 @@ class FormulaTemplatesTest extends TestCase
             }
         }
         preg_match_all("/^    '\w+': '(.*)',\r?$/m", file_get_contents($root.'/templates/Rule/_formula_help.html.twig'), $matches);
-        self::assertCount(13, $matches[1]);
+        self::assertCount(17, $matches[1]);
         foreach ($matches[1] as $formula) {
-            yield 'help '.$formula => [$formula];
+            // Twig replaces \n by a line break
+            yield 'help '.$formula => [str_replace('\n', "\n", $formula)];
         }
     }
 }

@@ -19,6 +19,9 @@ class FormulaExpressionLanguage extends ExpressionLanguage
     // These functions need the context of the document (connection, current rule...)
     private const CONTEXT_FUNCTIONS = ['lookup', 'getRecord', 'getRecords'];
 
+    // {field} between double quotes. A number isn't a field, e.g. "/^[0-9]{5}$/"
+    public const TEXT_FIELD = '\{\s*(?!\d)[\p{L}\p{N}_.¿]+\s*\}';
+
     // Everything between quotes is skipped, then {field} is searched. A hash ({"key": value}) always contains a colon.
     private const FIELD_PATTERN = '/(?:"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\')(*SKIP)(*FAIL)|\{\s*([\p{L}\p{N}_.¿]+)\s*\}/su';
 
@@ -89,12 +92,23 @@ class FormulaExpressionLanguage extends ExpressionLanguage
             $node instanceof GetAttrNode
             && GetAttrNode::ARRAY_CALL !== $node->attributes['type']
             && $node->nodes['node'] instanceof NameNode
+            && !$this->isVariableProperty($node)
         ) {
             throw new FormulaConversionException('A field has no property, use ~ to concatenate two values.');
         }
         foreach ($node->nodes as $child) {
             $this->checkNode($child, $withContext);
         }
+    }
+
+    // The variables of a script can contain a record, e.g. $account.name. But $a.$b or $a.trim({b}) is a PHP concatenation.
+    private function isVariableProperty(GetAttrNode $node): bool
+    {
+        $property = (string) ($node->nodes['attribute']->attributes['value'] ?? '');
+
+        return str_starts_with($node->nodes['node']->attributes['name'], $this->getVariableName(FormulaScript::VARIABLE_PREFIX))
+            && !str_starts_with($property, 'field_')
+            && !(GetAttrNode::METHOD_CALL === $node->attributes['type'] && isset($this->functions[$property]));
     }
 
     /**
@@ -123,7 +137,7 @@ class FormulaExpressionLanguage extends ExpressionLanguage
      */
     public function getFields(string $formula): array
     {
-        preg_match_all(self::FIELD_PATTERN, $formula, $matches);
+        preg_match_all(self::FIELD_PATTERN, $this->expandTexts($formula), $matches);
 
         return array_values(array_unique($matches[1] ?? []));
     }
@@ -145,10 +159,37 @@ class FormulaExpressionLanguage extends ExpressionLanguage
         }
     }
 
+    // "Hello {name}!" => ("Hello " ~ {name} ~ "!"), as in the PHP formulas. "\{name}" and '{name}' are ordinary texts.
+    private function expandTexts(string $formula): string
+    {
+        return preg_replace_callback('/"((?:[^"\\\\]|\\\\.)*)"|\'(?:[^\'\\\\]|\\\\.)*\'/s', static function (array $match): string {
+            $pattern = '/(?:\\\\'.self::TEXT_FIELD.'|\\\\.)(*SKIP)(*FAIL)|('.self::TEXT_FIELD.')/su';
+            $parts = isset($match[1]) ? preg_split($pattern, $match[1], -1, PREG_SPLIT_DELIM_CAPTURE) : false;
+            if (false === $parts || 1 === count($parts)) {
+                return $match[0];
+            }
+            $values = [];
+            foreach ($parts as $index => $part) {
+                // The fields are at the odd positions
+                if (1 === $index % 2) {
+                    $values[] = $part;
+                } elseif ('' !== $part) {
+                    $values[] = '"'.$part.'"';
+                }
+            }
+            // The result has to be a string, even with only one field
+            if (1 === count($values)) {
+                array_unshift($values, '""');
+            }
+
+            return '('.implode(' ~ ', $values).')';
+        }, $formula) ?? $formula;
+    }
+
     // Replace {field} by a variable name accepted by the expression language
     private function prepare(string $formula): string
     {
-        $prepared = preg_replace_callback(self::FIELD_PATTERN, fn (array $match): string => ' '.$this->getVariableName($match[1]).' ', $formula);
+        $prepared = preg_replace_callback(self::FIELD_PATTERN, fn (array $match): string => ' '.$this->getVariableName($match[1]).' ', $this->expandTexts($formula));
         if (null === $prepared) {
             throw new \InvalidArgumentException('Failed to read the fields of the formula: '.preg_last_error_msg());
         }

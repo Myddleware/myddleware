@@ -50,6 +50,7 @@ class FormulaCheckTest extends TestCase
         yield 'forbidden new' => ['system("whoami") ~ {a}', 'The function "system" does not exist.'];
         yield 'typo' => ['{a} ~ trimm({b})', 'Did you mean "trim"?'];
         yield 'bracket' => ['trim({a}', 'Unclosed "("'];
+        yield 'function in a text' => ['"Hello {a}" ~ system("ls")', 'system'];
         yield 'assignment' => ['({a} = 1)', 'assigned'];
         yield 'missing braces' => ['{a} ~ name', 'Variable "name" is not valid.'];
     }
@@ -114,7 +115,8 @@ class FormulaCheckTest extends TestCase
         yield 'php syntax' => ['"Hello {emial}"."x"', ['email'], 'The field "emial" is not available here. Did you mean "email"?'];
         yield 'not selected' => ['{phone_number}', ['email', 'name'], 'The field "phone_number" is not available here. Available fields: email, name.'];
         yield 'no field' => ['{email}', [], 'The field "email" is not available here.'];
-        yield 'text' => ['"a" ~ "{emial}"', ['email'], null];
+        yield 'text between single quotes' => ['"a" ~ \'{emial}\'', ['email'], null];
+        yield 'field in a text' => ['"a" ~ "{emial}"', ['email'], 'The field "emial" is not available here. Did you mean "email"?'];
         yield 'wildcard' => ['{history_x}', ['history_*'], null];
     }
 
