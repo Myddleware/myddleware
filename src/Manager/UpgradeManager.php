@@ -41,6 +41,11 @@ use App\Service\DebugLogger;
 
 class UpgradeManager
 {
+    // In seconds. Not unlimited, because git can wait for a password without displaying it
+    private const GIT_TIMEOUT = 600;
+
+    private bool $successful = false;
+
     private DebugLogger $debugLogger;
     protected string $env;
     protected $em;
@@ -72,10 +77,19 @@ class UpgradeManager
         $this->phpExecutable = $phpBinaryPath;
     }
 
+    /**
+     * True if the last call of processUpgrade() ended without error.
+     */
+    public function isSuccessful(): bool
+    {
+        return $this->successful;
+    }
+
     public function processUpgrade($output): string
     {
         $this->debugLogger->logStart(__CLASS__, __FUNCTION__, ['output' => $output]);
         $__debugReturn = null;
+        $this->successful = false;
         try {
         try {
 
@@ -136,6 +150,7 @@ class UpgradeManager
 
             $output->writeln('<info>Myddleware has been successfully updated from version '.$oldVersion.' to '.$newVersion.'</info>');
             $this->message .= 'Myddleware has been successfully updated from version '.$oldVersion.' to '.$newVersion.chr(10);
+            $this->successful = true;
         } catch (Exception $e) {
             $error = 'Error : '.$e->getMessage().' '.$e->getFile().' Line : ( '.$e->getLine().' )';
             $this->logger->error($error);
@@ -159,6 +174,7 @@ class UpgradeManager
         // Update Main if git_branch is empty otherwise we update the specific branch
         $command = (!empty($this->configParams['git_branch'])) ? ['git', 'pull', 'origin', $this->configParams['git_branch']] : ['git', 'pull'];
         $process = new Process($command);
+        $process->setTimeout(self::GIT_TIMEOUT);
         $process->run();
         // executes after the command finishes
         if (!$process->isSuccessful()) {
@@ -174,6 +190,7 @@ class UpgradeManager
 
         // Run the command a second time, we expect to get the message "Already up-to-date"
         $process = new Process($command);
+        $process->setTimeout(self::GIT_TIMEOUT);
         $process->run();
         // executes after the command finishes
         if (!$process->isSuccessful()) {
@@ -200,6 +217,8 @@ class UpgradeManager
         try {
         // Change the command composer if php isn't the default php version
         $process = new Process(['composer', 'install', '--ignore-platform-reqs']);
+        // No timeout: the default one (60 seconds) is too short on a slow server or network
+        $process->setTimeout(null);
         $process->run();
         // executes after the command finishes
         if (!$process->isSuccessful()) {
@@ -216,6 +235,8 @@ class UpgradeManager
         $this->debugLogger->logStart(__CLASS__, __FUNCTION__, []);
         try {
         $process = new Process(['yarn',  'install']);
+        // No timeout: the default one (60 seconds) is too short on a slow server or network
+        $process->setTimeout(null);
         $process->run();
         // executes after the command finishes
         if (!$process->isSuccessful()) {
@@ -223,6 +244,7 @@ class UpgradeManager
         }
 
         $process = new Process(['yarn', 'build']);
+        $process->setTimeout(null);
         $process->run();
         // executes after the command finishes
         if (!$process->isSuccessful()) {
@@ -435,7 +457,14 @@ class UpgradeManager
         // the previous version of the code.
         foreach ($this->defaultEnvironment as $env) {
             try {
-                $fs->remove($this->projectDir.'/var/cache/'.$env);
+                // The container used by this process is kept: Symfony still loads files from it until the end of the command
+                $cacheDir = $this->projectDir.'/var/cache/'.$env;
+                $loadedContainerDirs = $this->getLoadedContainerDirs($cacheDir);
+                foreach (is_dir($cacheDir) ? iterator_to_array(new \FilesystemIterator($cacheDir)) : [] as $file) {
+                    if (!in_array($file->getRealPath(), $loadedContainerDirs, true)) {
+                        $fs->remove($file->getPathname());
+                    }
+                }
             } catch (IOExceptionInterface $exception) {
                 echo "An error occurred while clearing your directory at ".$exception->getPath();
                 $this->logger->error("An error occurred while clearing your directory at ".$exception->getPath());
@@ -452,6 +481,18 @@ class UpgradeManager
         }
     }
 
+    /**
+     * Directories of the compiled containers (var/cache/<env>/Container*) from which this process has loaded files.
+     */
+    protected function getLoadedContainerDirs(string $cacheDir): array
+    {
+        $cacheDir = realpath($cacheDir);
+
+        return array_unique(array_filter(
+            array_map('dirname', get_included_files()),
+            fn (string $dir): bool => dirname($dir) === $cacheDir && str_starts_with(basename($dir), 'Container')
+        ));
+    }
 
     // Get the content of the table config
     protected function setConfigParam()

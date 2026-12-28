@@ -116,6 +116,9 @@ If you don't use `myddleware:upgrade`, run them with `php bin/console doctrine:m
 - Formula functions `getRecord` and `getRecords`: a value containing a comma, e.g. `Smith, John`, was never found. With several search fields, write the values in an array: `getRecord(4, "Contacts", "email", [{name}, {city}], "name,city")`. If the number of fields and values is different, the document is in error.
 - Formulas: an invalid formula made the next formulas of the same task fail.
 - Upgrade command: the database update failed because of missing classes.
+- Upgrade command: `composer install`, `yarn install` and `yarn build` were stopped after 60 seconds, which left the interface without its assets on a slow server. They are no longer limited, and `git pull` is limited to 10 minutes.
+- Upgrade command: a PHP fatal error was displayed at the end, even when the upgrade was successful.
+- Upgrade command: the exit code is now 0 when the upgrade is successful and 1 when it fails or can't start. It was always an error before, except when the upgrade couldn't start.
 - Notification email: the numbers of documents sent, in error, open and cancelled were always 0.
 - Document list and document page: errors caused by the modification date removed in version 4.4.
 - Document page: the date in the history table is now labelled "Date of reference".

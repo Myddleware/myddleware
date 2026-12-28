@@ -63,15 +63,16 @@ class UpgradeCommand extends Command
             $output->writeln('0;<error>'.$data['message'].'</error>');
             $this->logger->error($data['message']);
 
-            return 0;
+            return Command::FAILURE;
         }
 
         $output->writeln($this->jobManager->getId());
 
+        $success = false;
         try {
             // Premier paramètre : limite d'enregistrement traités
             // Deuxième paramètre, limite d'erreur : si un flux a plus de tentative que le paramètre il n'est pas relancé
-            $this->jobManager->upgrade($output);
+            $success = false !== $this->jobManager->upgrade($output);
 
             // Clear message in case this task is run by jobscheduler. In this case message has to be refreshed.
         } catch (Exception $e) {
@@ -90,6 +91,6 @@ class UpgradeCommand extends Command
             }
         }
 
-        return 1;
+        return $success ? Command::SUCCESS : Command::FAILURE;
     }
 }

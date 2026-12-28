@@ -1294,12 +1294,17 @@ class JobManager
     }
 
     // Myddleware upgrade
+    /**
+     * @return bool false if the upgrade failed
+     */
     public function upgrade($output)
     {
         $this->debugLogger->logStart(__CLASS__, __FUNCTION__, ['output' => $output]);
         try {
         $upgrade = $this->upgrade;
         $this->message = $upgrade->processUpgrade($output);
+
+        return $upgrade->isSuccessful();
     } finally {
             $this->debugLogger->logEnd(__CLASS__, __FUNCTION__);
         }
