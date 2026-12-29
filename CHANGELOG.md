@@ -97,6 +97,7 @@ If you don't use `myddleware:upgrade`, run them with `php bin/console doctrine:m
 - Zoom connector (source only).
 - Eventbrite connector: billing, shipping, work and home addresses.
 - Formula function `generateError`, to put a document in error with a custom message.
+- Command `myddleware:deleterecord`, to create the deletion documents of a list of source ids (`--file` to read them from a file, `--dry-run` to simulate). The documents are sent by the next synchronisation of the rule.
 - Command `myddleware:convert-json-data`, to convert old serialized data into JSON.
 - System settings: maximum document search time (20 seconds by default). A search that takes longer is stopped and a message asks the user to add filters.
 
